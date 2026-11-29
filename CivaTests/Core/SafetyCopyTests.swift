@@ -44,6 +44,11 @@ struct SafetyCopyTests {
         #expect(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies) == nil)
         #expect(subfolders().isEmpty)
         #expect(SafetyCopy.existingCopy(for: workspace, defaults: defaults) == nil)
+        // The store appears later (already the new version): still no copy.
+        try savedStore()
+        #expect(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies) == nil)
+        #expect(subfolders().isEmpty)
+        #expect(SafetyCopy.existingCopy(for: workspace, defaults: defaults) == nil)
     }
 
     @Test func failureNamesTheReason() throws {
@@ -76,5 +81,39 @@ struct SafetyCopyTests {
         let made = try #require(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies))
         try FileManager.default.removeItem(at: made)
         #expect(SafetyCopy.existingCopy(for: workspace, defaults: defaults) == nil)
+    }
+
+    @Test func copyOfA120StoreStaysUntouchedByTheMigration() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let v1 = try FixtureStore.extract(into: root.appending(path: "fixture-root"))
+        let workspace = Workspace(id: UUID(), name: "Dara", isOriginal: true)
+        let made = try #require(try SafetyCopy.makeIfNeeded(for: workspace, store: v1, defaults: defaults, folder: copies))
+
+        let originals = try Self.files(under: v1.deletingLastPathComponent())
+        let copied = try Self.files(under: made)
+        #expect(copied == originals)
+        #expect(copied["Civa.store"] != nil)
+
+        do {
+            let container = try ModelContainer.civa(storeURL: v1)
+            let fixture = try #require(try container.mainContext.fetch(FetchDescriptor<JobApplication>()).first)
+            fixture.location = "Jakarta"
+            try container.mainContext.save()
+        }
+        #expect(try Self.files(under: made) == copied)
+        #expect(try Data(contentsOf: v1) != copied["Civa.store"])
+
+        #expect(try SafetyCopy.makeIfNeeded(for: workspace, store: v1, defaults: defaults, folder: copies) == nil)
+        #expect(subfolders().count == 1)
+    }
+
+    /// Bytes of every file under `folder` by relative path.
+    private static func files(under folder: URL) throws -> [String: Data] {
+        var result: [String: Data] = [:]
+        let walker = try #require(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]))
+        for case let url as URL in walker where (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true {
+            result[String(url.path.dropFirst(folder.path.count + 1))] = try Data(contentsOf: url)
+        }
+        return result
     }
 }

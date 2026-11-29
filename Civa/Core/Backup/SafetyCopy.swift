@@ -24,13 +24,15 @@ nonisolated enum SafetyCopy {
         "SafetyCopy.\(workspace.id.uuidString).\(CivaSchema.versionIdentifier)"
     }
 
-    /// nil: already copied for this schema version, or there is no store yet.
+    /// nil: already copied for this schema version, or there was no store yet (recorded, so a later launch never copies).
     /// Call before anything opens the store, so a plain file copy is consistent.
     @discardableResult
     static func makeIfNeeded(for workspace: Workspace, store: URL, defaults: UserDefaults = .standard,
                              folder: URL = defaultFolder, now: Date = .now) throws -> URL? {
         let key = key(for: workspace)
-        guard defaults.string(forKey: key) == nil, StoreFiles.exists(store) else { return nil }
+        guard defaults.string(forKey: key) == nil else { return nil }
+        // A new user: nothing to protect, and a store made later is already this version.
+        guard StoreFiles.exists(store) else { defaults.set("", forKey: key); return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm"
@@ -48,7 +50,7 @@ nonisolated enum SafetyCopy {
 
     /// The saved copy, if its folder is still there.
     static func existingCopy(for workspace: Workspace, defaults: UserDefaults = .standard) -> URL? {
-        guard let path = defaults.string(forKey: key(for: workspace)),
+        guard let path = defaults.string(forKey: key(for: workspace)), !path.isEmpty,
               FileManager.default.fileExists(atPath: path) else { return nil }
         return URL(filePath: path)
     }
