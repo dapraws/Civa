@@ -17,6 +17,8 @@ struct HelpTopicTests {
         #expect(ids("harvard") == ["format", "ovi"])
         #expect(ids("SKILLS").contains("skills"))
         #expect(ids("zzzz").isEmpty)
+        #expect(ids("migration assistant") == ["backup"])
+        #expect(ids("once a day").contains("privacy"))
         #expect(Set(HelpTopic.all.map(\.id)).count == HelpTopic.all.count)
     }
 

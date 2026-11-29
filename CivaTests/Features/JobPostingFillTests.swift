@@ -54,6 +54,8 @@ struct JobPostingFillTests {
                 == "Filled Position and Company from the page title. Paste the posting here to add the description.")
         #expect(JobPostingFill.message(filled: [], fields: JobPostingFields())
                 == "Couldn't read this job page. The link is saved; paste the posting here to fill the rest.")
+        #expect(JobPostingFill.message(filled: [], fields: JobPostingFields(position: "P"))
+                == "Nothing to fill: these fields already have text.")
     }
 
     @Test func fetcherRefusesNonPages() async throws {

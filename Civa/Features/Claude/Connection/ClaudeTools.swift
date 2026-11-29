@@ -259,6 +259,8 @@ enum ClaudeText {
             "Status: \(application.status.title)",
             field("Applied", application.applicationDate?.formatted(date: .abbreviated, time: .omitted) ?? ""),
             field("Resume sent", application.resume?.displayTitle ?? ""),
+            field("Job link", application.jobLink),
+            field("Location", application.location),
         ])
     }
 

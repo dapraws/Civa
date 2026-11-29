@@ -90,4 +90,14 @@ struct ClaudeToolsTests {
         let text = call("list_education").text
         #expect(text.contains("3.30 / 4.00"), "\(text)")
     }
+
+    @Test func applicationSummaryNamesLinkAndLocation() {
+        let application = JobApplication(company: "Acme", position: "Designer")
+        #expect(!ClaudeText.applicationSummary(application).contains("Job link"))
+        application.jobLink = "https://jobs.example.com/1"
+        application.location = "Jakarta"
+        let text = ClaudeText.applicationSummary(application)
+        #expect(text.contains("Job link: https://jobs.example.com/1"), "\(text)")
+        #expect(text.contains("Location: Jakarta"), "\(text)")
+    }
 }

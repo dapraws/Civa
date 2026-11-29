@@ -167,6 +167,9 @@ struct ApplicationForm: View {
     @Environment(\.closeRecordEditor) private var closeEditor
     @Environment(AppNavigation.self) private var navigation
     @Query(sort: \Resume.updatedAt, order: .reverse) private var resumes: [Resume]
+    @State private var filler = JobPostingFiller()
+    /// Decided when the form opens: a blank application gets the paste box, which then stays.
+    @State private var showsJobBox = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -217,11 +220,19 @@ struct ApplicationForm: View {
 
     private var form: some View {
         Form {
+            if showsJobBox {
+                JobPostingBox(editor: editor, filler: filler) { showsJobBox = false }
+            }
             Section {
                 TextField("Position", text: editor.binding(\.position), prompt: Text("Required"))
                 FieldError(editor.error(for: \.position))
                 OrganizationField(title: "Company", name: editor.binding(\.company), prompt: Text("Required"))
                 FieldError(editor.error(for: \.company))
+                jobLinkRow
+                if !showsJobBox, let message = filler.message {
+                    Text(message).font(.caption).foregroundStyle(Color.textSecondary)
+                }
+                TextField("Location", text: editor.binding(\.location))
             }
             Section {
                 Picker("Resume", selection: editor.binding(\.resume)) {
@@ -291,6 +302,37 @@ struct ApplicationForm: View {
             DocumentsSection(editor: editor)
         }
         .civaForm()
+        .task(id: editor.record.id) {
+            let application = editor.record
+            showsJobBox = application.position.isBlank && application.company.isBlank && application.jobDescription.isBlank
+        }
+        // Saving or reverting ends the editing session the box belongs to.
+        .onChange(of: editor.isDirty) { _, dirty in
+            if !dirty { showsJobBox = false }
+        }
+    }
+
+    private var jobLinkRow: some View {
+        let link = editor.record.jobLink
+        let url: URL? = if case .link(let url) = JobPostingInput.classify(link) { url } else { nil }
+        return HStack(spacing: Space.s) {
+            TextField("Job Link", text: editor.binding(\.jobLink), prompt: Text("https://…"))
+            if let url {
+                Button("Open in Browser", systemImage: "arrow.up.right.square") { NSWorkspace.shared.open(url) }
+                    .labelStyle(.iconOnly)
+                    .civaButton(.textLink)
+                    .help("Open in browser")
+                if !editor.isNew {
+                    if filler.isWorking {
+                        ProgressView().controlSize(.small)
+                        Button("Cancel") { filler.cancel() }.civaButton(.secondary)
+                    } else {
+                        Button("Fill Empty Fields") { filler.fill(link: url, into: editor) }
+                            .civaButton(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     private func open(_ resume: Resume) {

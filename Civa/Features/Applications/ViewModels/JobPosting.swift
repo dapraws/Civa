@@ -387,6 +387,8 @@ nonisolated enum JobPostingFill {
     /// The line shown under the job box after a read.
     static func message(filled: [String], fields: JobPostingFields, locale: Locale = .current) -> String {
         guard !filled.isEmpty else {
+            // Found something, but every field already had text.
+            if !fields.isEmpty { return String(localized: "Nothing to fill: these fields already have text.") }
             return String(localized: "Couldn't read this job page. The link is saved; paste the posting here to fill the rest.")
         }
         let formatter = ListFormatter()
