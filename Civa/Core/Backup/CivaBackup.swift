@@ -42,6 +42,11 @@ nonisolated enum CivaBackup {
         func storeURL(for entry: Entry) -> URL {
             folder.appending(path: "workspaces/\(entry.id.uuidString)/Civa.store")
         }
+
+        /// Removes the extracted temp folder.
+        func discard() {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     enum Failure: LocalizedError, Equatable {

@@ -35,6 +35,9 @@ nonisolated enum StoreFiles {
         guard code == SQLITE_OK else { throw Failure.sqlite(code: code) }
         code = sqlite3_open_v2(destination.path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
         guard code == SQLITE_OK else { throw Failure.sqlite(code: code) }
+        // Civa may be checkpointing the open store at this moment; wait rather than fail with SQLITE_BUSY.
+        sqlite3_busy_timeout(source, 5_000)
+        sqlite3_busy_timeout(target, 5_000)
         guard let backup = sqlite3_backup_init(target, "main", source, "main") else {
             throw Failure.sqlite(code: sqlite3_errcode(target))
         }

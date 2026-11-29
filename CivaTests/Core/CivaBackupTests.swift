@@ -63,6 +63,23 @@ struct CivaBackupTests {
         #expect(!FileManager.default.fileExists(atPath: contents.storeURL(for: entries[2]).path))
     }
 
+    @Test func largeDocumentSurvivesWithItsSupportFolder() throws {
+        defer { try? FileManager.default.removeItem(at: out) }
+        let bytes = Data((0..<300_000).map { UInt8($0 % 251) })
+        let workspaces = registry()
+        try store(for: workspaces.current, in: workspaces) { $0.insert(SupportingDocument(name: "Big", fileName: "big.bin", data: bytes)) }
+        let file = try destination()
+        try CivaBackup.write(registry: workspaces, to: file)
+        let contents = try CivaBackup.read(from: file)
+        let restored = contents.storeURL(for: contents.manifest.workspaces[0])
+        #expect(FileManager.default.fileExists(atPath: StoreFiles.supportFolder(for: restored).path))
+        let container = try ModelContainer.civa(storeURL: restored)
+        let documents = try container.mainContext.fetch(FetchDescriptor<SupportingDocument>())
+        #expect(documents.first?.data == bytes)
+        contents.discard()
+        #expect(!FileManager.default.fileExists(atPath: contents.folder.path))
+    }
+
     @Test func newerSchemaIsRefused() throws {
         defer { try? FileManager.default.removeItem(at: out) }
         let workspaces = registry()
