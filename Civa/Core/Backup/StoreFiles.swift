@@ -11,8 +11,14 @@ import SQLite3
 /// Copies of a SwiftData store: a consistent one taken while the store is open, and an as-is
 /// one of the files exactly as they sit on disk.
 nonisolated enum StoreFiles {
-    enum Failure: Error, Equatable {
+    enum Failure: LocalizedError, Equatable {
         case sqlite(code: Int32)
+
+        var errorDescription: String? {
+            switch self {
+            case .sqlite(let code): String(localized: "Civa couldn't copy your data (database error \(code)).")
+            }
+        }
     }
 
     /// SwiftData's folder for large attributes (documents): `Civa.store` -> `.Civa_SUPPORT`.

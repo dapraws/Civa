@@ -98,7 +98,7 @@ struct WorkspaceRestoreTests {
         let before = workspaces.all
         let keys = Set(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("WorkspacePreferences.") })
 
-        #expect(throws: (any Error).self) { try workspaces.restore(contents) }
+        #expect(throws: WorkspaceError.missingBackupData) { try workspaces.restore(contents) }
 
         #expect(workspaces.all == before)
         let folders = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []

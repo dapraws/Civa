@@ -24,13 +24,14 @@ nonisolated struct Workspace: Codable, Identifiable, Hashable {
 }
 
 nonisolated enum WorkspaceError: LocalizedError, Equatable {
-    case emptyName, duplicateName, isCurrent
+    case emptyName, duplicateName, isCurrent, missingBackupData
 
     var errorDescription: String? {
         switch self {
         case .emptyName: String(localized: "Give the workspace a name.")
         case .duplicateName: String(localized: "Another workspace already has that name.")
         case .isCurrent: String(localized: "Switch to another workspace before deleting this one.")
+        case .missingBackupData: String(localized: "A workspace in this backup is missing its data.")
         }
     }
 }
@@ -224,7 +225,7 @@ final class WorkspaceRegistry {
                 try manager.createDirectory(at: built, withIntermediateDirectories: true)
                 if entry.hasStore {
                     let store = contents.storeURL(for: entry)
-                    guard StoreFiles.exists(store) else { throw CocoaError(.fileNoSuchFile) }
+                    guard StoreFiles.exists(store) else { throw WorkspaceError.missingBackupData }
                     try StoreFiles.copyAsIs(from: store, intoFolder: built)
                 }
                 try JSONEncoder().encode(workspace).write(to: built.appending(path: Self.infoFile))
