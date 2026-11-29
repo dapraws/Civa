@@ -3,6 +3,30 @@
 Every Civa release, newest first. Versions follow [Semantic Versioning](https://semver.org):
 a new feature raises the middle number, a fix-only release raises the last one.
 
+## [1.3.0] - Unreleased
+
+### Added
+
+- **Back Up and Restore.** Back Up saves every workspace in one file, so you can move to a new
+  Mac or keep a copy somewhere safe. Restore adds the workspaces from a backup next to the ones
+  you have; it never changes or replaces a workspace that is already there. A backup from a
+  newer Civa is refused, a backup that fails leaves no file, and a restore that fails leaves no
+  workspace behind.
+- **A safety copy before a new version changes your data.** The first time a new version of
+  Civa opens a workspace in a new format, it saves a copy of that workspace first, in
+  Application Support → Safety Copies. Civa never deletes these copies.
+- **Job Link and Location** on every application, next to Company and Position.
+- **Paste a job link or posting into a new application.** Paste a link and Civa reads the
+  posting and fills Company, Position, Location, and Job Description. Paste the text of a
+  posting and Civa makes its best guess. It only fills fields you left empty, so it never
+  overwrites what you typed.
+
+### Changed
+
+- Privacy text now says that Civa checks for updates about once a day, which you can turn off
+  in Settings → Updates, and that it opens a job link only when you paste one into an
+  application.
+
 ## [1.2.0] - 2026-11-19
 
 ### Added
