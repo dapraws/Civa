@@ -20,6 +20,8 @@ struct CivaApp: App {
         }
         #endif
         let workspaces = WorkspaceRegistry.shared
+        // Before anything opens the store: SwiftData upgrades it in place and leaves no way back.
+        try SafetyCopy.makeIfNeeded(for: workspaces.current, store: workspaces.resolvedStoreURL(for: workspaces.current))
         let container = try ModelContainer.civa(storeURL: workspaces.storeURL(for: workspaces.current))
         PersonalInfo.removeInvisibles(in: container.mainContext)
         // The first workspace takes the profile's name.

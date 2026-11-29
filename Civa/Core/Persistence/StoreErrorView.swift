@@ -18,6 +18,11 @@ struct StoreErrorView: View {
         } description: {
             Text("Quit and reopen Civa to try again.\n\n\(error.localizedDescription)")
         } actions: {
+            if let copy = SafetyCopy.existingCopy(for: WorkspaceRegistry.shared.current) {
+                Button("Show Safety Copy in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([copy])
+                }
+            }
             Button("Quit Civa") {
                 NSApplication.shared.terminate(nil)
             }
