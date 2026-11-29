@@ -73,6 +73,58 @@ nonisolated enum JobPostingReader {
         return tidy(out.decodingHTMLEntities)
     }
 
+    // MARK: Pasted posting
+
+    // ponytail: line heuristics tuned to the pastes in CivaTests/Fixtures; add a fixture when a site guesses wrong.
+    /// Reads text copied from a job page (spec 5.4, text path). `html` is the clipboard's HTML flavor when it has one.
+    static func fields(fromPaste text: String, html: String?) -> JobPostingFields {
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let heading = html.flatMap { $0.firstMatch(of: /(?is)<h1\b[^>]*>(.*?)<\/h1>/) }
+            .map { clean(plainText(fromHTML: String($0.1)).replacingOccurrences(of: "\n", with: " ")) } ?? ""
+        let titleIndex = heading.isEmpty ? lines.firstIndex(where: isTitleLike) : (lines.firstIndex(of: heading) ?? lines.firstIndex { $0.contains(heading) })
+        var found = JobPostingFields(position: heading.isEmpty ? titleIndex.map { clean(lines[$0]) } ?? "" : heading, description: tidyPaste(text))
+        guard let titleIndex else { return found }
+        // "Company · Location · 2 days ago" in the lines right after the title.
+        for line in lines[(titleIndex + 1)...].prefix(5) {
+            let parts = line.components(separatedBy: " · ").map(clean)
+            guard parts.count >= 2, !parts[0].isEmpty, parts[0].count <= 60 else { continue }
+            found.company = parts[0]
+            if !parts[1].contains(where: \.isNumber) { found.location = parts[1] }
+            return found
+        }
+        // "Role at Company" on the title line or the three lines before it (breadcrumbs: "Roles at Acme").
+        for line in lines[max(0, titleIndex - 3)...titleIndex].reversed() where line.count <= 80 {
+            if let range = line.range(of: " at ", options: .backwards) {
+                let company = clean(String(line[range.upperBound...]))
+                if !company.isEmpty, company.split(separator: " ").count <= 5 { found.company = company; break }
+            }
+        }
+        return found
+    }
+
+    private static let navPrefixes = ["sign in", "log in", "login", "skip to", "lewati", "we use cookies", "this site uses cookies", "cookie", "accept all", "menu", "home"]
+
+    private static func isTitleLike(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        guard (3...120).contains(line.count), line.contains(where: \.isLetter),
+              line.first.map({ $0.isLetter || $0.isNumber }) ?? false,
+              line != line.uppercased(),
+              !navPrefixes.contains(where: lower.hasPrefix) else { return false }
+        return true
+    }
+
+    /// The paste with trailing spaces removed and runs of blank lines collapsed to one.
+    private static func tidyPaste(_ text: String) -> String {
+        var lines: [String] = []
+        for raw in text.components(separatedBy: .newlines) {
+            var line = raw
+            while let last = line.last, last.isWhitespace { line.removeLast() }
+            if line.isEmpty, lines.last?.isEmpty ?? true { continue }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: JobPosting data
 
     private static func ldJSONBlocks(in html: String) -> [String] {
