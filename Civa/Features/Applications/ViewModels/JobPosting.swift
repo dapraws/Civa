@@ -24,6 +24,12 @@ nonisolated struct JobPostingFields: Equatable {
 /// Plain string scanning and `JSONSerialization`, no HTML parser.
 nonisolated enum JobPostingReader {
     static func fields(fromPage html: String) -> JobPostingFields {
+        var fields = postingFields(in: html)
+        if !fields.isEmpty, fields.company.isEmpty { fields.company = siteCompany(in: html) }
+        return fields
+    }
+
+    private static func postingFields(in html: String) -> JobPostingFields {
         for json in ldJSONBlocks(in: html) {
             guard let data = json.data(using: .utf8),
                   let root = try? JSONSerialization.jsonObject(with: data),
@@ -128,7 +134,8 @@ nonisolated enum JobPostingReader {
     // MARK: JobPosting data
 
     private static func ldJSONBlocks(in html: String) -> [String] {
-        let pattern = #"<script\b[^>]*type\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script>"#
+        // The "+" may be written as an entity (Grab: "application/ld&#x2B;json").
+        let pattern = #"<script\b[^>]*type\s*=\s*["']?application/ld(?:\+|&#x2B;|&#43;|&plus;)json["']?[^>]*>(.*?)</script>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [] }
         let ns = html as NSString
         return regex.matches(in: html, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
@@ -181,6 +188,16 @@ nonisolated enum JobPostingReader {
     private static let siteNames = ["linkedin", "indeed", "glassdoor", "jobstreet", "glints", "kalibrr"]
     // Pages that answer with a wall instead of the posting: nothing to read.
     private static let wallTitles = ["just a moment", "access denied", "attention required", "firewall", "captcha"]
+
+    /// The employer from `og:site_name` when the page names nothing else: "Grab Careers" → "Grab".
+    /// A job board's own name is never the employer.
+    private static func siteCompany(in html: String) -> String {
+        var name = clean(metaContent(of: "og:site_name", in: html).decodingHTMLEntities)
+        for suffix in [" careers", " career", " jobs"] where name.lowercased().hasSuffix(suffix) {
+            name = clean(String(name.dropLast(suffix.count)))
+        }
+        return siteNames.contains(where: name.lowercased().contains) ? "" : name
+    }
 
     private static func fieldsFromTitle(of html: String) -> JobPostingFields {
         var title = clean(metaContent(of: "og:title", in: html).decodingHTMLEntities)

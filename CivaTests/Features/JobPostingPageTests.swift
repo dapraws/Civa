@@ -42,6 +42,24 @@ struct JobPostingPageTests {
         #expect(fields.company == "Smith & Co")
     }
 
+    @Test func encodedScriptTypeIsRead() {
+        for type in ["application/ld&#x2B;json", "application/ld&#43;json", "APPLICATION/LD+JSON"] {
+            let html = #"<script type="\#(type)">{"@type":"JobPosting","title":"iOS Engineer","hiringOrganization":{"name":"Acme"}}</script>"#
+            #expect(JobPostingReader.fields(fromPage: html).company == "Acme", "\(type)")
+        }
+    }
+
+    @Test func siteNameFillsAMissingCompany() {
+        let jsonLD = #"<meta property="og:site_name" content="Acme Careers"><script type="application/ld+json">{"@type":"JobPosting","title":"iOS Engineer","hiringOrganization":{"name":""}}</script>"#
+        #expect(JobPostingReader.fields(fromPage: jsonLD).company == "Acme")
+        let titleOnly = #"<meta property="og:site_name" content="Acme Jobs"><title>iOS Engineer</title>"#
+        let fields = JobPostingReader.fields(fromPage: titleOnly)
+        #expect(fields.position == "iOS Engineer")
+        #expect(fields.company == "Acme")
+        // A job board's own name is never the employer.
+        #expect(JobPostingReader.fields(fromPage: #"<meta property="og:site_name" content="LinkedIn"><title>iOS Engineer</title>"#).company == "")
+    }
+
     @Test func remoteWhenNoAddress() {
         let page = ldPage(#"{"@type":"JobPosting","title":"iOS Engineer","hiringOrganization":"Acme","jobLocationType":"TELECOMMUTE"}"#)
         let fields = JobPostingReader.fields(fromPage: page)
@@ -75,6 +93,12 @@ struct JobPostingPageTests {
         Page(name: "greenhouse", position: "Abuse Investigator", company: "Stripe", location: "Atlanta, US", hasDescription: true),
         Page(name: "lever", position: "Administrative Business Partner", company: "Palantir Technologies", location: "Singapore", hasDescription: true),
         Page(name: "workday", position: "CAD Engineer", company: "IN01 NVIDIA Graphics Bengaluru", location: "India, Bengaluru", hasDescription: true),
+        // Grab writes the script type as "application/ld&#x2B;json".
+        Page(name: "grab", position: "Senior TechOps & Release Automation Engineer", company: "Grab", location: "Jakarta, Indonesia", hasDescription: true),
+        // PMI's JobPosting leaves the company name empty: the site name fills it.
+        Page(name: "pmi", position: "Sampoerna Internship Program - Data, Insights & Analytics Intern", company: "Philip Morris International", location: "Jakarta, Indonesia", hasDescription: true),
+        // Traveloka's page has only a <title>.
+        Page(name: "traveloka", position: "DevSecOps Engineer", company: "", location: "", hasDescription: false, fromTitleOnly: true),
         // JobStreet and Kalibrr serve the page without JobPosting data: only the title is read.
         Page(name: "jobstreet", position: "CREW OUTLET GEPREKINAJA PINANG TANGERANG", company: "", location: "Tangerang District, Banten", hasDescription: false, fromTitleOnly: true),
         Page(name: "kalibrr", position: "iOS Developer Prodia Digital", company: "PT Prodia Widyahusada Tbk. (Prodia)", location: "", hasDescription: false, fromTitleOnly: true),
