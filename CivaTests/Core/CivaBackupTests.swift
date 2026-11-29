@@ -95,6 +95,23 @@ struct CivaBackupTests {
         #expect(throws: CivaBackup.Failure.newerVersion) { try CivaBackup.read(from: newer) }
     }
 
+    @Test func newerFormatWithChangedFieldsIsRefusedAsNewer() throws {
+        defer { try? FileManager.default.removeItem(at: out) }
+        let file = try destination()
+        try CivaBackup.write(registry: registry(), to: file)
+        let contents = try CivaBackup.read(from: file)
+        defer { try? FileManager.default.removeItem(at: contents.folder) }
+        let url = contents.folder.appending(path: "manifest.json")
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        json["formatVersion"] = 2
+        json["spaces"] = json.removeValue(forKey: "workspaces")
+        json["extra"] = "unknown"
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        let newer = out.appending(path: "Newer.civabackup")
+        try CivaBackup.zip(contents.folder, to: newer)
+        #expect(throws: CivaBackup.Failure.newerVersion) { try CivaBackup.read(from: newer) }
+    }
+
     @Test func notABackupIsUnreadable() throws {
         defer { try? FileManager.default.removeItem(at: out) }
         let file = try destination()

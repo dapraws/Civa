@@ -10,7 +10,8 @@ import SwiftData
 
 /// A `.civabackup` file: a zip holding a manifest and, per workspace, its store, support folder
 /// and preferences. Written from a consistent copy, so it is safe while Civa is open.
-// ponytail: ZipReader reads the whole backup into memory and has no ZIP64; backups over 4 GB need a streaming reader.
+// ponytail: ZipReader reads the whole backup into memory and has no ZIP64, so `write` refuses a backup of 4 GB or more;
+// a streaming ZIP64 reader lifts that.
 nonisolated enum CivaBackup {
     static let formatVersion = 1
     static let fileExtension = "civabackup"
@@ -23,6 +24,12 @@ nonisolated enum CivaBackup {
         var schemaVersion: String
         var created: Date
         var workspaces: [Entry]
+    }
+
+    /// The part of a manifest every format version keeps.
+    private struct Versions: Decodable {
+        var formatVersion: Int
+        var schemaVersion: String
     }
 
     struct Entry: Codable {
@@ -50,12 +57,13 @@ nonisolated enum CivaBackup {
     }
 
     enum Failure: LocalizedError, Equatable {
-        case newerVersion, unreadable
+        case newerVersion, unreadable, tooLarge
 
         var errorDescription: String? {
             switch self {
             case .newerVersion: String(localized: "This backup is from a newer Civa. Update Civa, then restore again.")
             case .unreadable: String(localized: "This file isn't a Civa backup, or it's damaged.")
+            case .tooLarge: String(localized: "This backup is too large to save as one file.")
             }
         }
     }
@@ -82,8 +90,11 @@ nonisolated enum CivaBackup {
     static func write(registry: WorkspaceRegistry, to destination: URL) throws {
         let manager = FileManager.default
         let stage = manager.temporaryDirectory.appending(path: "CivaBackup-\(UUID().uuidString)")
-        let temp = destination.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).tmp")
-        defer { try? manager.removeItem(at: stage); try? manager.removeItem(at: temp) }
+        // The sandbox grants only the file picked in the save panel, not its folder, so the zip is
+        // built in a replacement folder on the same volume and then swapped in.
+        let replacement = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+        let temp = replacement.appending(path: destination.lastPathComponent)
+        defer { try? manager.removeItem(at: stage); try? manager.removeItem(at: replacement) }
 
         var entries: [Entry] = []
         for workspace in registry.all {
@@ -114,6 +125,8 @@ nonisolated enum CivaBackup {
         try encoder.encode(manifest).write(to: stage.appending(path: manifestName))
 
         try zip(stage, to: temp)
+        let size = try temp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size < Int(UInt32.max) else { throw Failure.tooLarge }
         if manager.fileExists(atPath: destination.path) {
             _ = try manager.replaceItemAt(destination, withItemAt: temp)
         } else {
@@ -168,11 +181,13 @@ nonisolated enum CivaBackup {
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
+        // The versions first: a newer Civa may have changed the rest of the manifest.
         guard let data = try? Data(contentsOf: folder.appending(path: manifestName)),
-              let manifest = try? decoder.decode(Manifest.self, from: data),
-              let schema = version(manifest.schemaVersion)
+              let versions = try? decoder.decode(Versions.self, from: data),
+              let schema = version(versions.schemaVersion)
         else { throw Failure.unreadable }
-        guard manifest.formatVersion <= formatVersion, schema <= schemaVersion else { throw Failure.newerVersion }
+        guard versions.formatVersion <= formatVersion, schema <= schemaVersion else { throw Failure.newerVersion }
+        guard let manifest = try? decoder.decode(Manifest.self, from: data) else { throw Failure.unreadable }
         return Contents(manifest: manifest, folder: folder)
     }
 
