@@ -208,18 +208,18 @@ final class WorkspaceRegistry {
 
     /// Adds every workspace in `contents` as a new one (new ids), never replacing any. Each is built
     /// beside `root` and moved in only when all are complete, so a failure leaves nothing behind.
-    // ponytail: preferences are saved after the moves; a crash between them restores workspaces with default Ovi/Claude settings.
     @discardableResult
-    func restore(_ contents: CivaBackup.Contents) throws -> [Workspace] {
+    func restore(_ contents: CivaBackup.Contents, makeID: () -> UUID = UUID.init) throws -> [Workspace] {
         let manager = FileManager.default
         let staging = root.deletingLastPathComponent().appending(path: "Restoring-\(UUID().uuidString)")
         var moved: [URL] = []
+        var savedKeys: [String] = []
         do {
             try manager.createDirectory(at: staging, withIntermediateDirectories: true)
             var added: [Workspace] = []
             var preferences: [(UUID, [String: Any])] = []
             for entry in contents.manifest.workspaces {
-                let workspace = Workspace(id: UUID(), name: Self.uniqueName(entry.name, among: all + added), isOriginal: false)
+                let workspace = Workspace(id: makeID(), name: Self.uniqueName(entry.name, among: all + added), isOriginal: false)
                 let built = staging.appending(path: workspace.id.uuidString)
                 try manager.createDirectory(at: built, withIntermediateDirectories: true)
                 if entry.hasStore {
@@ -233,19 +233,25 @@ final class WorkspaceRegistry {
                 added.append(workspace)
             }
             try manager.createDirectory(at: root, withIntermediateDirectories: true)
+            // Before the moves, so a crash can only leave harmless orphan keys, never a workspace without its settings.
+            for (id, saved) in preferences {
+                let key = Self.savedPrefix + id.uuidString
+                defaults.set(saved, forKey: key)
+                savedKeys.append(key)
+            }
             for workspace in added {
                 let target = folder(workspace.id)
                 try manager.moveItem(at: staging.appending(path: workspace.id.uuidString), to: target)
                 moved.append(target)
             }
             try? manager.removeItem(at: staging)
-            for (id, saved) in preferences { defaults.set(saved, forKey: Self.savedPrefix + id.uuidString) }
             all.append(contentsOf: added)
             persist()
             return added
         } catch {
             try? manager.removeItem(at: staging)
             for url in moved { try? manager.removeItem(at: url) }
+            for key in savedKeys { defaults.removeObject(forKey: key) }
             throw error
         }
     }

@@ -116,4 +116,25 @@ struct WorkspaceRestoreTests {
         let relaunched = target()
         #expect(added.allSatisfy { restored in relaunched.all.contains { $0.id == restored.id } })
     }
+
+    @Test func failedMoveRollsBackWhatWasMoved() throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let contents = try backup(named: "Najla")
+        defer { contents.discard() }
+        let workspaces = target()
+        let before = workspaces.all
+        let keys = Set(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("WorkspacePreferences.") })
+        let ids = [UUID(), UUID()]
+        // Something already sits where the second folder must go, so the first move succeeds and the second fails.
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data().write(to: root.appending(path: ids[1].uuidString))
+        var remaining = ids
+        #expect(throws: (any Error).self) { try workspaces.restore(contents, makeID: { remaining.removeFirst() }) }
+
+        #expect(workspaces.all == before)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: ids[0].uuidString).path))
+        let parent = (try? FileManager.default.contentsOfDirectory(atPath: root.deletingLastPathComponent().path)) ?? []
+        #expect(!parent.contains { $0.hasPrefix("Restoring-") })
+        #expect(Set(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("WorkspacePreferences.") }) == keys)
+    }
 }
