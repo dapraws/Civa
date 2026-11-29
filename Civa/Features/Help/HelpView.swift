@@ -168,7 +168,7 @@ struct HelpTopic: Identifiable {
         HelpTopic("backup", String(localized: "Back Up and Restore"), "externaldrive", [
             (String(localized: "Moving to a New Mac"), String(localized: "Choose File → Back Up Civa… and move the file to the new Mac by AirDrop, a USB drive, or a cloud drive. There, choose File → Restore from Backup…. If you use Migration Assistant, it already moves Civa when you migrate the old Mac.")),
             (String(localized: "What's in a Backup"), String(localized: "Every workspace, with its profile, resumes, applications, documents, and its own Ovi, welcome, and Claude permission settings. The Claude Desktop connection, appearance, and the logo setting aren't included. Restoring adds workspaces and never replaces any.")),
-            (String(localized: "Safety Copy"), String(localized: "Before Civa 1.3 updated your data, it kept a copy in Application Support → Safety Copies. You can delete it once everything works.")),
+            (String(localized: "Safety Copy"), String(localized: "Before Civa 1.3 updated your data, it kept a copy. To find it, choose Show Safety Copies in Finder in Settings → Workspaces. You can delete it once everything works.")),
         ]),
         HelpTopic("claude", String(localized: "Working with Claude"), "sparkles", [
             (String(localized: "Optional"), String(localized: "Civa works fully on its own. If you use Claude Desktop, you can connect it in Settings to write summaries, improve bullets, or draft tailored resumes.")),
@@ -200,7 +200,7 @@ struct HelpTopic: Identifiable {
             (String(localized: "Stays on This Mac"), String(localized: "Your data is stored only on this Mac. Civa has no account and no server.")),
             (String(localized: "Logos"), String(localized: "When you type a company or school name, Civa looks up its logo online, sending only that name. Turn this off in Settings. Logos never appear on your resume.")),
             (String(localized: "Updates"), String(localized: "Civa checks for a new version about once a day. Turn this off in Settings → Updates.")),
-            (String(localized: "Job Links"), String(localized: "When you paste a job link into an application, Civa opens that one page to read the job's details. Pasted text stays on this Mac.")),
+            (String(localized: "Job Links"), String(localized: "When you paste a job link into an application, Civa opens that one page to read the job's details. Pasted text stays on this Mac, except a company name Civa fills in, which is used to look up its logo, as when you type it.")),
         ]),
     ]
 }

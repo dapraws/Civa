@@ -13,8 +13,8 @@ a new feature raises the middle number, a fix-only release raises the last one.
   newer Civa is refused, a backup that fails leaves no file, and a restore that fails leaves no
   workspace behind.
 - **A safety copy before a new version changes your data.** The first time a new version of
-  Civa opens a workspace in a new format, it saves a copy of that workspace first, in
-  Application Support → Safety Copies. Civa never deletes these copies.
+  Civa opens a workspace in a new format, it saves a copy of that workspace first. Show Safety
+  Copies in Finder in Settings → Workspaces opens them. Civa never deletes these copies.
 - **Job Link and Location** on every application, next to Company and Position.
 - **Paste a job link or posting into a new application.** Paste a link and Civa reads the
   posting and fills Company, Position, Location, and Job Description. Paste the text of a

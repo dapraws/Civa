@@ -151,6 +151,13 @@ struct WorkspacesSection: View {
             .civaButton(.textLink)
             .disabled(!WorkspaceSwitcher.isAvailable)
             .help(WorkspaceSwitcher.isAvailable ? "" : BackupCenter.helpWhenUnavailable)
+            // Inside the app's sandbox container, so hard to find by hand.
+            if hasSafetyCopies {
+                Button("Show Safety Copies in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([SafetyCopy.defaultFolder])
+                }
+                .civaButton(.textLink)
+            }
         } header: {
             SectionTitle("Workspaces")
         } footer: {
@@ -199,6 +206,11 @@ struct WorkspacesSection: View {
         } message: {
             Text("Its profile, resumes, applications, and documents move to the Trash. You can put them back from there.")
         }
+    }
+
+    private var hasSafetyCopies: Bool {
+        let copies = try? FileManager.default.contentsOfDirectory(at: SafetyCopy.defaultFolder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+        return !(copies ?? []).isEmpty
     }
 
     private func row(_ workspace: Workspace) -> some View {
