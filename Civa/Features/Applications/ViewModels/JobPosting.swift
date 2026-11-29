@@ -1,0 +1,288 @@
+//
+//  JobPosting.swift
+//  Civa
+//
+//  Created by Muhammad Darrel Prawira on 29/11/26.
+//
+
+import Foundation
+
+/// What Civa could read from a job posting. Empty text means "not found".
+nonisolated struct JobPostingFields: Equatable {
+    var position = ""
+    var company = ""
+    var location = ""
+    var description = ""
+    /// True when the details came from the page's title because the page has no structured
+    /// posting; the description then stays empty and has to be pasted.
+    var fromTitleOnly = false
+
+    var isEmpty: Bool { position.isEmpty && company.isEmpty && location.isEmpty && description.isEmpty }
+}
+
+/// Reads a job page's HTML (spec 5.4, link path): the page's JobPosting data first, its title second.
+/// Plain string scanning and `JSONSerialization`, no HTML parser.
+nonisolated enum JobPostingReader {
+    static func fields(fromPage html: String) -> JobPostingFields {
+        for json in ldJSONBlocks(in: html) {
+            guard let data = json.data(using: .utf8),
+                  let root = try? JSONSerialization.jsonObject(with: data),
+                  let posting = jobPosting(in: root) else { continue }
+            let fields = JobPostingFields(
+                position: clean(name(posting["title"])),
+                company: clean(name(posting["hiringOrganization"])),
+                location: clean(location(of: posting)),
+                description: (posting["description"] as? String).map { plainText(fromHTML: $0) } ?? ""
+            )
+            if !fields.isEmpty { return fields }
+        }
+        return fieldsFromTitle(of: html)
+    }
+
+    /// Readable text from HTML: paragraphs become blank-line breaks, list items become "• " lines,
+    /// entities are decoded (twice-escaped markup included), scripts and styles are dropped.
+    static func plainText(fromHTML html: String) -> String {
+        var source = html
+        if !source.contains("<") {
+            source = source.decodingHTMLEntities
+            // Plain text (no markup, even after one decode): keep its own line breaks.
+            if !source.contains("<") { return tidy(source) }
+        }
+        var out = ""
+        var index = source.startIndex
+        while index < source.endIndex {
+            guard source[index] == "<", let tag = tag(in: source, at: index) else {
+                let end = source[source.index(after: index)...].firstIndex(of: "<") ?? source.endIndex
+                out += collapsingWhitespace(source[index..<end])
+                index = end
+                continue
+            }
+            index = tag.end
+            switch tag.name {
+            case "script", "style":
+                if !tag.isClosing, let close = source.range(of: "</\(tag.name)", options: .caseInsensitive, range: index..<source.endIndex) {
+                    index = source[close.upperBound...].firstIndex(of: ">").map { source.index(after: $0) } ?? source.endIndex
+                }
+            case "br", "div", "tr", "section", "article": out += "\n"
+            case "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "table", "ul", "ol":
+                out += tag.isClosing || ["p", "h1", "h2", "h3", "h4", "h5", "h6"].contains(tag.name) ? "\n\n" : "\n"
+            case "li": if !tag.isClosing { out += "\n• " }
+            default: break
+            }
+        }
+        return tidy(out.decodingHTMLEntities)
+    }
+
+    // MARK: JobPosting data
+
+    private static func ldJSONBlocks(in html: String) -> [String] {
+        let pattern = #"<script\b[^>]*type\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [] }
+        let ns = html as NSString
+        return regex.matches(in: html, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+    }
+
+    /// The first JobPosting at the top level, in an array, or inside `@graph`.
+    private static func jobPosting(in node: Any) -> [String: Any]? {
+        if let array = node as? [Any] { return array.lazy.compactMap(jobPosting(in:)).first }
+        guard let object = node as? [String: Any] else { return nil }
+        let types = (object["@type"] as? [Any]) ?? [object["@type"] as Any]
+        if types.contains(where: { ($0 as? String) == "JobPosting" }) { return object }
+        return object["@graph"].flatMap(jobPosting(in:))
+    }
+
+    /// A string, or the `name` of an object, or the first of a list of those.
+    private static func name(_ value: Any?) -> String {
+        switch value {
+        case let text as String: return text
+        case let object as [String: Any]: return name(object["name"])
+        case let list as [Any]: return list.lazy.map(name).first { !$0.isEmpty } ?? ""
+        default: return ""
+        }
+    }
+
+    private static func location(of posting: [String: Any]) -> String {
+        let places = (posting["jobLocation"] as? [Any]) ?? [posting["jobLocation"] as Any]
+        for place in places {
+            guard let address = (place as? [String: Any])?["address"] else { continue }
+            let text: String
+            if let object = address as? [String: Any] {
+                let parts = ["addressLocality", "addressRegion", "addressCountry"].map { name(object[$0]).decodingHTMLEntities }
+                text = unique(parts.flatMap { $0.components(separatedBy: ",") })
+            } else {
+                text = name(address)
+            }
+            if !clean(text).isEmpty { return text }
+        }
+        return (posting["jobLocationType"] as? String) == "TELECOMMUTE" ? "Remote" : ""
+    }
+
+    private static func unique(_ parts: [String]) -> String {
+        var seen = Set<String>()
+        return parts.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            .joined(separator: ", ")
+    }
+
+    // MARK: Title fallback
+
+    private static let siteNames = ["linkedin", "indeed", "glassdoor", "jobstreet", "glints", "kalibrr"]
+    // Pages that answer with a wall instead of the posting: nothing to read.
+    private static let wallTitles = ["just a moment", "access denied", "attention required", "firewall", "captcha"]
+
+    private static func fieldsFromTitle(of html: String) -> JobPostingFields {
+        var title = clean(metaContent(of: "og:title", in: html).decodingHTMLEntities)
+        if title.isEmpty { title = clean(titleElement(in: html).decodingHTMLEntities) }
+        title = collapsingWhitespace(title[...]).trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty, !wallTitles.contains(where: { title.lowercased().contains($0) }) else { return JobPostingFields() }
+
+        var found = JobPostingFields(fromTitleOnly: true)
+        // "Gojek hiring iOS Engineer in Jakarta, Indonesia | LinkedIn"
+        if let match = title.firstMatch(of: /^(.+?) hiring (.+) in (.+) \| LinkedIn$/) {
+            found.company = clean(String(match.1)); found.position = clean(String(match.2)); found.location = clean(String(match.3))
+            return found
+        }
+        var isLinkedIn = false
+        for separator in [" | ", " - ", " – ", " — "] {
+            guard let range = title.range(of: separator, options: .backwards),
+                  siteNames.contains(where: { title[range.upperBound...].lowercased().contains($0) }) else { continue }
+            isLinkedIn = title[range.upperBound...].lowercased().contains("linkedin")
+            title = String(title[..<range.lowerBound])
+            break
+        }
+        // LinkedIn: "Role at Company — Location"
+        if isLinkedIn, let range = title.range(of: " — ", options: .backwards) {
+            found.location = clean(String(title[range.upperBound...]))
+            title = String(title[..<range.lowerBound])
+        }
+        // JobStreet: "Role Job in Location" (the company is not in the title).
+        if let match = title.firstMatch(of: /^(.+?) Job in (.+)$/) {
+            found.position = clean(String(match.1)); found.location = clean(String(match.2))
+            return found
+        }
+        // ponytail: first separator wins, " at " (last one) before " | " before " - " because LinkedIn
+        // titles read "Role - Team at Company"; upgrade to per-site rules if a site needs it.
+        for separator in [" at ", " | ", " - "] {
+            guard let range = title.range(of: separator, options: separator == " at " ? .backwards : []) else { continue }
+            found.position = clean(String(title[..<range.lowerBound]))
+            found.company = clean(String(title[range.upperBound...]))
+            return found
+        }
+        found.position = clean(title)
+        return found
+    }
+
+    private static func titleElement(in html: String) -> String {
+        html.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/).map { String($0.1) } ?? ""
+    }
+
+    private static func metaContent(of property: String, in html: String) -> String {
+        let ns = html as NSString
+        guard let tags = try? NSRegularExpression(pattern: "<meta\\b[^>]*>", options: .caseInsensitive) else { return "" }
+        for match in tags.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let tag = ns.substring(with: match.range)
+            guard attribute("property", in: tag) == property || attribute("name", in: tag) == property else { continue }
+            let content = attribute("content", in: tag) ?? ""
+            if !content.isEmpty { return content }
+        }
+        return ""
+    }
+
+    private static func attribute(_ name: String, in tag: String) -> String? {
+        let pattern = "\\b\(name)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: tag, range: NSRange(location: 0, length: (tag as NSString).length)) else { return nil }
+        for group in 1...2 where match.range(at: group).location != NSNotFound {
+            return (tag as NSString).substring(with: match.range(at: group))
+        }
+        return nil
+    }
+
+    // MARK: Text helpers
+
+    private static func clean(_ text: String) -> String {
+        text.withoutInvisibles.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func collapsingWhitespace(_ text: Substring) -> String {
+        var result = ""
+        var lastWasSpace = false
+        for character in text {
+            if character.isWhitespace || character == "\u{00A0}" {
+                if !lastWasSpace { result.append(" ") }
+                lastWasSpace = true
+            } else {
+                result.append(character)
+                lastWasSpace = false
+            }
+        }
+        return result
+    }
+
+    /// Trimmed lines, at most one blank line in a row, a bullet joined to its text.
+    private static func tidy(_ text: String) -> String {
+        var lines: [String] = []
+        for raw in text.withoutInvisibles.components(separatedBy: .newlines) {
+            let line = collapsingWhitespace(raw[...]).trimmingCharacters(in: .whitespaces)
+            if line.isEmpty, lines.last?.isEmpty ?? true { continue }
+            if let last = lines.last, last == "•", !line.isEmpty { lines[lines.count - 1] = "• " + line; continue }
+            if line.isEmpty, lines.last == "•" { continue }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private struct Tag { var name: String; var isClosing: Bool; var end: String.Index }
+
+    /// The tag starting at `start` (a "<"), or nil when it is just a less-than sign.
+    private static func tag(in text: String, at start: String.Index) -> Tag? {
+        let afterBracket = text.index(after: start)
+        guard afterBracket < text.endIndex else { return nil }
+        let first = text[afterBracket]
+        guard first.isLetter || first == "/" || first == "!" else { return nil }
+        if text[start...].hasPrefix("<!--") {
+            let end = text.range(of: "-->", range: start..<text.endIndex)?.upperBound ?? text.endIndex
+            return Tag(name: "!--", isClosing: false, end: end)
+        }
+        guard let close = text[start...].firstIndex(of: ">") else { return nil }
+        let inner = text[afterBracket..<close]
+        let isClosing = inner.hasPrefix("/")
+        let name = inner.drop { $0 == "/" }.prefix { $0.isLetter || $0.isNumber }.lowercased()
+        return Tag(name: name, isClosing: isClosing, end: text.index(after: close))
+    }
+}
+
+nonisolated private extension String {
+    /// Named (common ones) and numeric (`&#38;`, `&#x26;`) HTML entities decoded once.
+    var decodingHTMLEntities: String {
+        guard contains("&") else { return self }
+        let named: [String: String] = [
+            "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "ndash": "–", "mdash": "—",
+            "hellip": "…", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "bull": "•", "middot": "·",
+            "copy": "©", "reg": "®", "trade": "™", "euro": "€",
+        ]
+        var result = ""
+        var index = startIndex
+        while index < endIndex {
+            if self[index] == "&", let semicolon = self[index...].prefix(12).firstIndex(of: ";") {
+                let body = self[self.index(after: index)..<semicolon]
+                var decoded: String?
+                if body.hasPrefix("#") {
+                    let digits = body.dropFirst()
+                    let code = digits.first == "x" || digits.first == "X" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+                    decoded = code.flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+                } else {
+                    decoded = named[String(body)]
+                }
+                if let decoded {
+                    result += decoded
+                    index = self.index(after: semicolon)
+                    continue
+                }
+            }
+            result.append(self[index])
+            index = self.index(after: index)
+        }
+        return result
+    }
+}
