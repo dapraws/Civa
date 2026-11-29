@@ -117,6 +117,11 @@ final class WorkspaceRegistry {
         workspace.isOriginal ? nil : folder(workspace.id).appending(path: "Civa.store")
     }
 
+    /// The store file this workspace opens, original or not.
+    func resolvedStoreURL(for workspace: Workspace) -> URL {
+        storeURL(for: workspace) ?? originalStoreURL
+    }
+
     /// nil: TipKit's default place, which the original workspace already uses.
     func tipsURL(for workspace: Workspace) -> URL? {
         workspace.isOriginal ? nil : folder(workspace.id).appending(path: "Tips")
