@@ -221,7 +221,10 @@ struct ApplicationForm: View {
     private var form: some View {
         Form {
             if showsJobBox {
-                JobPostingBox(editor: editor, filler: filler) { showsJobBox = false }
+                JobPostingBox(editor: editor, filler: filler) {
+                    filler.cancel()
+                    showsJobBox = false
+                }
             }
             Section {
                 TextField("Position", text: editor.binding(\.position), prompt: Text("Required"))
@@ -306,10 +309,15 @@ struct ApplicationForm: View {
             let application = editor.record
             showsJobBox = application.position.isBlank && application.company.isBlank && application.jobDescription.isBlank
         }
-        // Saving or reverting ends the editing session the box belongs to.
-        .onChange(of: editor.isDirty) { _, dirty in
-            if !dirty { showsJobBox = false }
+        // Saving a new application ends the session the box belongs to; Revert doesn't.
+        .onChange(of: editor.isNew) { _, isNew in
+            if !isNew { showsJobBox = false }
         }
+        // A read still running must not fill a record that was saved, reverted or left behind.
+        .onChange(of: editor.isDirty) { _, dirty in
+            if !dirty { filler.cancel() }
+        }
+        .onDisappear { filler.cancel() }
     }
 
     private var jobLinkRow: some View {
