@@ -222,7 +222,7 @@ struct ApplicationForm: View {
         Form {
             if showsJobBox {
                 JobPostingBox(editor: editor, filler: filler) {
-                    filler.cancel()
+                    filler.close()
                     showsJobBox = false
                 }
             }
@@ -311,7 +311,10 @@ struct ApplicationForm: View {
         }
         // Saving a new application ends the session the box belongs to; Revert doesn't.
         .onChange(of: editor.isNew) { _, isNew in
-            if !isNew { showsJobBox = false }
+            if !isNew, showsJobBox {
+                filler.close()
+                showsJobBox = false
+            }
         }
         // A read still running must not fill a record that was saved, reverted or left behind.
         .onChange(of: editor.isDirty) { _, dirty in
@@ -335,7 +338,7 @@ struct ApplicationForm: View {
                         ProgressView().controlSize(.small)
                         Button("Cancel") { filler.cancel() }.civaButton(.secondary)
                     } else {
-                        Button("Fill Empty Fields") { filler.fill(link: url, into: editor) }
+                        Button("Fill Empty Fields") { filler.fill(link: url, into: editor, hasBox: false) }
                             .civaButton(.secondary)
                     }
                 }

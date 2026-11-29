@@ -56,6 +56,11 @@ struct JobPostingFillTests {
                 == "Couldn't read this job page. The link is saved; paste the posting here to fill the rest.")
         #expect(JobPostingFill.message(filled: [], fields: JobPostingFields(position: "P"))
                 == "Nothing to fill: these fields already have text.")
+        // Fill Empty Fields on a saved application has no box to paste into.
+        #expect(JobPostingFill.message(filled: ["Position", "Company"], fields: title, hasBox: false, locale: Locale(identifier: "en_GB"))
+                == "Filled Position and Company from the page title.")
+        #expect(JobPostingFill.message(filled: [], fields: JobPostingFields(), hasBox: false) == "Couldn't read this job page.")
+        #expect(JobPostingFill.message(filled: ["Position"], fields: all, hasBox: false) == "Filled Position. Check them before saving.")
     }
 
     @Test func fetcherRefusesNonPages() async throws {

@@ -36,6 +36,12 @@ struct JobPostingPageTests {
         }
     }
 
+    @Test func jsonLDTextIsEntityDecoded() {
+        let fields = JobPostingReader.fields(fromPage: ldPage(#"{"@type":"JobPosting","title":"R&amp;D Engineer","hiringOrganization":"Smith &amp; Co"}"#))
+        #expect(fields.position == "R&D Engineer")
+        #expect(fields.company == "Smith & Co")
+    }
+
     @Test func remoteWhenNoAddress() {
         let page = ldPage(#"{"@type":"JobPosting","title":"iOS Engineer","hiringOrganization":"Acme","jobLocationType":"TELECOMMUTE"}"#)
         let fields = JobPostingReader.fields(fromPage: page)

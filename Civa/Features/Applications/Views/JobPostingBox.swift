@@ -16,8 +16,8 @@ final class JobPostingFiller {
     private(set) var isWorking = false
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// Saves the link into Job Link, then reads that one page.
-    func fill(link url: URL, into editor: RecordEditor<JobApplication>) {
+    /// Saves the link into Job Link, then reads that one page. `hasBox`: false for Fill Empty Fields.
+    func fill(link url: URL, into editor: RecordEditor<JobApplication>, hasBox: Bool = true) {
         editor.binding(\.jobLink).wrappedValue = url.absoluteString
         message = nil
         isWorking = true
@@ -26,13 +26,13 @@ final class JobPostingFiller {
             let html = try? await JobPostingFetcher.page(at: url)
             guard !Task.isCancelled else { return }
             isWorking = false
-            apply(html.map(JobPostingReader.fields(fromPage:)) ?? JobPostingFields(), to: editor)
+            apply(html.map(JobPostingReader.fields(fromPage:)) ?? JobPostingFields(), to: editor, hasBox: hasBox)
         }
     }
 
-    /// Guesses from pasted text; `html` is the clipboard's web flavor of the same paste, when it has one.
+    /// Guesses from pasted text; `html` is the web flavor of the same paste, when it had one.
     func fill(text: String, html: String?, into editor: RecordEditor<JobApplication>) {
-        apply(JobPostingReader.fields(fromPaste: text, html: html), to: editor)
+        apply(JobPostingReader.fields(fromPaste: text, html: html), to: editor, hasBox: true)
     }
 
     func cancel() {
@@ -40,10 +40,16 @@ final class JobPostingFiller {
         isWorking = false
     }
 
-    private func apply(_ fields: JobPostingFields, to editor: RecordEditor<JobApplication>) {
+    /// The box closed: stop any read and drop its message, which talks about the box.
+    func close() {
+        cancel()
+        message = nil
+    }
+
+    private func apply(_ fields: JobPostingFields, to editor: RecordEditor<JobApplication>, hasBox: Bool) {
         var filled: [String] = []
         editor.update { filled = $0.fillEmptyFields(from: fields) }
-        message = JobPostingFill.message(filled: filled, fields: fields)
+        message = JobPostingFill.message(filled: filled, fields: fields, hasBox: hasBox)
     }
 }
 
@@ -54,21 +60,21 @@ struct JobPostingBox: View {
     let close: () -> Void
 
     @State private var text = ""
+    /// The web flavor of the last paste into the box, with the plain text it came with.
+    @State private var lastPaste: (html: String, plain: String)?
 
     private var input: JobPostingInput { JobPostingInput.classify(text) }
 
     var body: some View {
         Section {
-            TextEditor(text: $text)
-                .font(.body)
-                .frame(minHeight: 80)
-                .scrollContentBackground(.hidden)
-                .accessibilityLabel("Job link or posting")
-                .onKeyPress(.return) {
-                    guard case .link = input else { return .ignored }
-                    fill()
-                    return .handled
-                }
+            PasteCapturingEditor(text: $text) { html, plain in
+                lastPaste = html.flatMap { html in plain.map { (html, $0) } }
+            } onReturn: {
+                guard case .link = input else { return false }
+                fill()
+                return true
+            }
+            .frame(minHeight: 80)
             HStack(spacing: Space.m) {
                 if filler.isWorking {
                     ProgressView().controlSize(.small)
@@ -103,22 +109,87 @@ struct JobPostingBox: View {
         case .link(let url):
             filler.fill(link: url, into: editor)
         case .text(let pasted):
-            filler.fill(text: pasted, html: clipboardHTML(matching: pasted), into: editor)
+            filler.fill(text: pasted, html: pastedHTML(matching: pasted), into: editor)
         }
     }
 
-    /// The browser's web flavor of the last copy, when it is what's in the box.
-    // ponytail: read when you press Fill, not at the paste itself; a copy made after pasting
-    // fails the text match and falls back to plain text. Use onPasteCommand if that ever bites.
-    private func clipboardHTML(matching pasted: String) -> String? {
-        let board = NSPasteboard.general
-        guard let html = board.string(forType: .html), let plain = board.string(forType: .string),
-              squeezed(plain) == squeezed(pasted) else { return nil }
-        return html
+    /// The web flavor captured at the paste, while the box still holds just that paste.
+    private func pastedHTML(matching pasted: String) -> String? {
+        guard let lastPaste, squeezed(lastPaste.plain) == squeezed(pasted) else { return nil }
+        return lastPaste.html
     }
 
     private func squeezed(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
+/// A plain-text editor that hands over the clipboard's web (HTML) flavor when you paste. Read
+/// inside your own paste, the clipboard raises no macOS paste prompt; read later, it can.
+private struct PasteCapturingEditor: NSViewRepresentable {
+    @Binding var text: String
+    /// The HTML and plain flavors of a paste (either may be missing).
+    let onPaste: (_ html: String?, _ plain: String?) -> Void
+    /// Return was pressed; true when it was handled, so no new line goes in.
+    let onReturn: () -> Bool
+
+    final class TextView: NSTextView {
+        var onPaste: ((String?, String?) -> Void)?
+
+        override func paste(_ sender: Any?) {
+            let board = NSPasteboard.general
+            onPaste?(board.string(forType: .html), board.string(forType: .string))
+            super.paste(sender)
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: PasteCapturingEditor
+
+        init(_ parent: PasteCapturingEditor) {
+            self.parent = parent
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            parent.text = view.string
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            selector == #selector(NSResponder.insertNewline(_:)) && parent.onReturn()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = TextView()
+        view.isRichText = false
+        view.allowsUndo = true
+        view.font = .preferredFont(forTextStyle: .body)
+        view.textColor = .labelColor
+        view.drawsBackground = false
+        view.isVerticallyResizable = true
+        view.autoresizingMask = .width
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = true
+        view.delegate = context.coordinator
+        view.setAccessibilityLabel(String(localized: "Job link or posting"))
+        let scroll = NSScrollView()
+        scroll.documentView = view
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let view = scroll.documentView as? TextView else { return }
+        view.onPaste = onPaste
+        if view.string != text { view.string = text }
     }
 }
 

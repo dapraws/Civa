@@ -31,6 +31,11 @@ struct JobPostingPasteTests {
         #expect(fields.description == "iOS Engineer\n\nBuild apps\n\t• Swift")
     }
 
+    @Test func pasteDescriptionDropsInvisibles() {
+        let fields = JobPostingReader.fields(fromPaste: "iOS\u{200B} Engineer\nBuild\u{200B} apps", html: nil)
+        #expect(fields.description == "iOS Engineer\nBuild apps")
+    }
+
     // ponytail: these pastes are approximations from saved public pages (page body rendered to text, scripts and
     // styles removed), not real ⌘A/⌘C pastes. Drop real pastes into docs/fixtures/job-pastes/ and replace them.
     @Test(arguments: [
@@ -50,6 +55,8 @@ struct JobPostingPasteTests {
         let fields = JobPostingReader.fields(fromPaste: text, html: hasHTML ? try load("html") : nil)
         #expect(fields.position == position)
         #expect(fields.company == company || (companyMayBeMissed && fields.company.isEmpty))
-        #expect(fields.description.hasPrefix(String(text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")[0])))
+        // The pastes open with U+FFFC (an image), which the description drops.
+        #expect(fields.description.hasPrefix(String(text.withoutInvisibles.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n")[0])))
+        #expect(!fields.description.contains("\u{FFFC}"))
     }
 }

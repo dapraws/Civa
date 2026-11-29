@@ -29,8 +29,8 @@ nonisolated enum JobPostingReader {
                   let root = try? JSONSerialization.jsonObject(with: data),
                   let posting = jobPosting(in: root) else { continue }
             let fields = JobPostingFields(
-                position: clean(name(posting["title"])),
-                company: clean(name(posting["hiringOrganization"])),
+                position: clean(name(posting["title"]).decodingHTMLEntities),
+                company: clean(name(posting["hiringOrganization"]).decodingHTMLEntities),
                 location: clean(location(of: posting)),
                 description: (posting["description"] as? String).map { plainText(fromHTML: $0) } ?? ""
             )
@@ -113,10 +113,10 @@ nonisolated enum JobPostingReader {
         return true
     }
 
-    /// The paste with trailing spaces removed and runs of blank lines collapsed to one.
+    /// The paste without invisible characters, trailing spaces removed and runs of blank lines collapsed to one.
     private static func tidyPaste(_ text: String) -> String {
         var lines: [String] = []
-        for raw in text.components(separatedBy: .newlines) {
+        for raw in text.withoutInvisibles.components(separatedBy: .newlines) {
             var line = raw
             while let last = line.last, last.isWhitespace { line.removeLast() }
             if line.isEmpty, lines.last?.isEmpty ?? true { continue }
@@ -384,19 +384,23 @@ nonisolated enum JobPostingFetcher {
 }
 
 nonisolated enum JobPostingFill {
-    /// The line shown under the job box after a read.
-    static func message(filled: [String], fields: JobPostingFields, locale: Locale = .current) -> String {
+    /// The line shown after a read. `hasBox` is false for Fill Empty Fields on a saved
+    /// application, where there is no box to paste into.
+    static func message(filled: [String], fields: JobPostingFields, hasBox: Bool = true, locale: Locale = .current) -> String {
         guard !filled.isEmpty else {
             // Found something, but every field already had text.
             if !fields.isEmpty { return String(localized: "Nothing to fill: these fields already have text.") }
-            return String(localized: "Couldn't read this job page. The link is saved; paste the posting here to fill the rest.")
+            return hasBox
+                ? String(localized: "Couldn't read this job page. The link is saved; paste the posting here to fill the rest.")
+                : String(localized: "Couldn't read this job page.")
         }
         let formatter = ListFormatter()
         formatter.locale = locale
         let list = formatter.string(from: filled) ?? filled.joined(separator: ", ")
-        return fields.fromTitleOnly
+        guard fields.fromTitleOnly else { return String(localized: "Filled \(list). Check them before saving.") }
+        return hasBox
             ? String(localized: "Filled \(list) from the page title. Paste the posting here to add the description.")
-            : String(localized: "Filled \(list). Check them before saving.")
+            : String(localized: "Filled \(list) from the page title.")
     }
 }
 
