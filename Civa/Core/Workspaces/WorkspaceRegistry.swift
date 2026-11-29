@@ -196,6 +196,16 @@ final class WorkspaceRegistry {
         persist()
     }
 
+    /// This workspace's own preferences: live values for the open one, the saved copy for the rest.
+    func preferences(for id: UUID) -> [String: Any] {
+        guard id == currentID else { return defaults.dictionary(forKey: Self.savedPrefix + id.uuidString) ?? [:] }
+        var live: [String: Any] = [:]
+        for key in Self.workspaceKeys {
+            if let value = defaults.object(forKey: key) { live[key] = value }
+        }
+        return live
+    }
+
     /// The first workspace takes the profile's full name, once.
     func nameOriginalIfNeeded(_ fullName: String) {
         let fullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
