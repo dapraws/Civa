@@ -10,5 +10,42 @@
 	<!-- Civa is sandboxed, so Sparkle installs through its installer service. -->
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
+	<!-- A Civa backup: a zip with its own name, and Civa as its opener. -->
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.dapraws.civa.backup</string>
+			<key>UTTypeDescription</key>
+			<string>Civa Backup</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>civabackup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Civa Backup</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.dapraws.civa.backup</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -71,6 +71,9 @@ struct CivaApp: App {
                 SettingsCommand()
                 WorkspaceMenu()
             }
+            CommandGroup(after: .newItem) {
+                BackupCommands()
+            }
             CommandGroup(replacing: .help) {
                 HelpMenu()
             }

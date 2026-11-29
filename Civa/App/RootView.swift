@@ -140,6 +140,7 @@ struct RootView: View {
         }
         .unsavedChangesAlert(changes)
         .workspaceSwitchAlert(changes)
+        .backupFlow(changes)
         // Closing the window quits; keep it open until edits are saved or reverted.
         .windowDismissBehavior(changes.hasUnsavedChanges ? .disabled : .automatic)
     }

@@ -144,11 +144,18 @@ struct WorkspacesSection: View {
                 naming = .new
             }
             .civaButton(.textLink)
+            HStack(spacing: Space.l) {
+                Button("Back Up…", systemImage: "arrow.down.doc") { BackupCenter.shared.request = .backUp }
+                Button("Restore…", systemImage: "arrow.up.doc") { BackupCenter.shared.request = .restore(nil) }
+            }
+            .civaButton(.textLink)
+            .disabled(!WorkspaceSwitcher.isAvailable)
+            .help(WorkspaceSwitcher.isAvailable ? "" : BackupCenter.helpWhenUnavailable)
         } header: {
             SectionTitle("Workspaces")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Each workspace keeps its own profile, resumes, applications, documents, Ovi, and Claude permissions. Anyone using this Mac account can open any workspace; for privacy, give each person their own Mac account.")
+                Text("Each workspace keeps its own profile, resumes, applications, documents, Ovi, and Claude permissions. Anyone using this Mac account can open any workspace; for privacy, give each person their own Mac account. A backup holds every workspace, so keep it somewhere private.")
                 #if DEBUG
                 if DataMode.current != .real {
                     Text("This debug run uses \(DataMode.current.title). Workspaces open their data with My Real Data.")

@@ -14,6 +14,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         InstallLocation.promptIfNeeded()
     }
 
+    /// A `.civabackup` opened from Finder: the main window asks before restoring it.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let backup = urls.first(where: { $0.pathExtension == CivaBackup.fileExtension }) else { return }
+        BackupCenter.shared.request = .restore(backup)
+    }
+
     /// Civa is a single window, so closing it quits, which goes through the guard below.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
