@@ -206,6 +206,71 @@ final class WorkspaceRegistry {
         return live
     }
 
+    /// Adds every workspace in `contents` as a new one (new ids), never replacing any. Each is built
+    /// beside `root` and moved in only when all are complete, so a failure leaves nothing behind.
+    // ponytail: preferences are saved after the moves; a crash between them restores workspaces with default Ovi/Claude settings.
+    @discardableResult
+    func restore(_ contents: CivaBackup.Contents) throws -> [Workspace] {
+        let manager = FileManager.default
+        let staging = root.deletingLastPathComponent().appending(path: "Restoring-\(UUID().uuidString)")
+        var moved: [URL] = []
+        do {
+            try manager.createDirectory(at: staging, withIntermediateDirectories: true)
+            var added: [Workspace] = []
+            var preferences: [(UUID, [String: Any])] = []
+            for entry in contents.manifest.workspaces {
+                let workspace = Workspace(id: UUID(), name: Self.uniqueName(entry.name, among: all + added), isOriginal: false)
+                let built = staging.appending(path: workspace.id.uuidString)
+                try manager.createDirectory(at: built, withIntermediateDirectories: true)
+                if entry.hasStore {
+                    let store = contents.storeURL(for: entry)
+                    guard StoreFiles.exists(store) else { throw CocoaError(.fileNoSuchFile) }
+                    try StoreFiles.copyAsIs(from: store, intoFolder: built)
+                }
+                try JSONEncoder().encode(workspace).write(to: built.appending(path: Self.infoFile))
+                let plist = try PropertyListSerialization.propertyList(from: entry.preferences, format: nil)
+                preferences.append((workspace.id, plist as? [String: Any] ?? [:]))
+                added.append(workspace)
+            }
+            try manager.createDirectory(at: root, withIntermediateDirectories: true)
+            for workspace in added {
+                let target = folder(workspace.id)
+                try manager.moveItem(at: staging.appending(path: workspace.id.uuidString), to: target)
+                moved.append(target)
+            }
+            try? manager.removeItem(at: staging)
+            for (id, saved) in preferences { defaults.set(saved, forKey: Self.savedPrefix + id.uuidString) }
+            all.append(contentsOf: added)
+            persist()
+            return added
+        } catch {
+            try? manager.removeItem(at: staging)
+            for url in moved { try? manager.removeItem(at: url) }
+            throw error
+        }
+    }
+
+    /// `name` for a restored workspace, with "(Restored)" added when another workspace already has it.
+    func restoredName(_ name: String) -> String {
+        Self.uniqueName(name, among: all)
+    }
+
+    private static func uniqueName(_ name: String, among workspaces: [Workspace]) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = trimmed.isEmpty ? String(localized: "My Workspace") : trimmed
+        func taken(_ candidate: String) -> Bool {
+            workspaces.contains { $0.displayName.caseInsensitiveCompare(candidate) == .orderedSame }
+        }
+        if !taken(base) { return base }
+        var candidate = "\(base) (Restored)"
+        var number = 2
+        while taken(candidate) {
+            candidate = "\(base) (Restored \(number))"
+            number += 1
+        }
+        return candidate
+    }
+
     /// The first workspace takes the profile's full name, once.
     func nameOriginalIfNeeded(_ fullName: String) {
         let fullName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
