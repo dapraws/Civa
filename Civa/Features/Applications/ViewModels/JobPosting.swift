@@ -338,3 +338,79 @@ nonisolated private extension String {
         return result
     }
 }
+
+// MARK: Link or text, fetch, fill
+
+/// What the user gave the job box: one web link, or a pasted posting.
+nonisolated enum JobPostingInput: Equatable {
+    case link(URL), text(String)
+
+    static func classify(_ input: String) -> JobPostingInput {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.contains(where: \.isWhitespace),
+           let url = URL(string: trimmed),
+           ["http", "https"].contains(url.scheme?.lowercased()),
+           url.host(percentEncoded: false)?.isEmpty == false {
+            return .link(url)
+        }
+        return .text(trimmed)
+    }
+}
+
+/// Downloads a job page (spec 5.4, link path).
+nonisolated enum JobPostingFetcher {
+    enum Failure: Error, Equatable { case status(Int), notAPage, tooLarge }
+
+    static let maxBytes = 5_000_000
+
+    // ponytail: the whole body downloads before the size check; stream with bytes(for:) if huge pages matter.
+    static func page(at url: URL, session: URLSession = .shared) async throws -> String {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        request.setValue("text/html", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw Failure.status(http.statusCode)
+        }
+        guard ["text/html", "application/xhtml+xml"].contains(response.mimeType?.lowercased() ?? "") else { throw Failure.notAPage }
+        guard data.count <= maxBytes else { throw Failure.tooLarge }
+        var encoding = String.Encoding.utf8
+        if let name = response.textEncodingName {
+            let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+            if cf != kCFStringEncodingInvalidId { encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf)) }
+        }
+        return String(data: data, encoding: encoding) ?? String(decoding: data, as: UTF8.self)
+    }
+}
+
+nonisolated enum JobPostingFill {
+    /// The line shown under the job box after a read.
+    static func message(filled: [String], fields: JobPostingFields, locale: Locale = .current) -> String {
+        guard !filled.isEmpty else {
+            return String(localized: "Couldn't read this job page. The link is saved; paste the posting here to fill the rest.")
+        }
+        let formatter = ListFormatter()
+        formatter.locale = locale
+        let list = formatter.string(from: filled) ?? filled.joined(separator: ", ")
+        return fields.fromTitleOnly
+            ? String(localized: "Filled \(list) from the page title. Paste the posting here to add the description.")
+            : String(localized: "Filled \(list). Check them before saving.")
+    }
+}
+
+nonisolated extension JobApplication {
+    /// Fills only the blank fields, as unsaved edits. Returns the names of what it filled.
+    func fillEmptyFields(from fields: JobPostingFields) -> [String] {
+        var filled: [String] = []
+        func fill(_ keyPath: ReferenceWritableKeyPath<JobApplication, String>, _ value: String, _ name: String) {
+            guard self[keyPath: keyPath].isBlank, !value.isBlank else { return }
+            self[keyPath: keyPath] = value
+            filled.append(name)
+        }
+        fill(\.position, fields.position, String(localized: "Position"))
+        fill(\.company, fields.company, String(localized: "Company"))
+        fill(\.location, fields.location, String(localized: "Location"))
+        fill(\.jobDescription, fields.description, String(localized: "Description"))
+        return filled
+    }
+}
