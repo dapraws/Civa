@@ -35,7 +35,8 @@ struct JobPostingPasteTests {
     // styles removed), not real ⌘A/⌘C pastes. Drop real pastes into docs/fixtures/job-pastes/ and replace them.
     @Test(arguments: [
         ("greenhouse", "Abuse Investigator", "Stripe", true),
-        ("jobstreet", "Jobstreet", "", true),  // an expired listing: no posting in the page, so the site name is the best guess
+        // JobStreet answers curl with 403, so a live GitLab posting stands in. Its body never names the company.
+        ("gitlab", "Backend Engineer, GitLab Orbit", "", true),
         ("careers", "Administrative Business Partner", "", false),
     ])
     func realPastes(name: String, position: String, company: String, hasHTML: Bool) throws {
