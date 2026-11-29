@@ -14,7 +14,7 @@ import SwiftData
 nonisolated enum CivaBackup {
     static let formatVersion = 1
     static let fileExtension = "civabackup"
-    static var schemaVersion: Schema.Version { SchemaV1.versionIdentifier }
+    static var schemaVersion: Schema.Version { CivaSchema.versionIdentifier }
 
     struct Manifest: Codable {
         var formatVersion: Int

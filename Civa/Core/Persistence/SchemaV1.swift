@@ -7,10 +7,11 @@
 
 import SwiftData
 
-// ponytail: models are top-level and listed here. Before adding SchemaV2,
-// copy the V1 model shapes into this namespace so V1 stays frozen for migration.
-nonisolated enum SchemaV1: VersionedSchema {
-    static let versionIdentifier = Schema.Version(1, 0, 0)
+// ponytail: one live schema with lightweight migration (proven by MigrationTests on a 1.2.0 store). A change lightweight migration can't do needs the previous shapes frozen in a VersionedSchema and a migration plan with a custom stage.
+/// The models Civa's store holds. 1.0.0 was written by Civa 1.0–1.2; 2.0.0 (Civa 1.3) adds an
+/// application's job link and location.
+nonisolated enum CivaSchema: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
@@ -31,9 +32,4 @@ nonisolated enum SchemaV1: VersionedSchema {
             ClaudeProposal.self,
         ]
     }
-}
-
-nonisolated enum CivaMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
 }

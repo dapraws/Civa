@@ -123,7 +123,7 @@ struct WorkspaceRegistryTests {
 
     /// Deleting the original workspace must trash the file SwiftData really opens.
     @Test func originalStoreIsWhereSwiftDataKeepsIt() {
-        let configuration = ModelConfiguration("Civa", schema: Schema(versionedSchema: SchemaV1.self))
+        let configuration = ModelConfiguration("Civa", schema: Schema(versionedSchema: CivaSchema.self))
         #expect(WorkspaceRegistry.defaultOriginalStoreURL == configuration.url)
     }
 

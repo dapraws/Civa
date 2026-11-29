@@ -49,7 +49,7 @@ struct CivaBackupTests {
         defer { try? FileManager.default.removeItem(at: contents.folder) }
 
         #expect(contents.manifest.workspaces.map(\.name) == ["", "Najla", "Rina"])
-        #expect(contents.manifest.schemaVersion == "1.0.0")
+        #expect(contents.manifest.schemaVersion == "2.0.0")
         let entries = contents.manifest.workspaces
         let container0 = try ModelContainer.civa(storeURL: contents.storeURL(for: entries[0]))
         #expect(try container0.mainContext.fetch(FetchDescriptor<Experience>()).count == 1)

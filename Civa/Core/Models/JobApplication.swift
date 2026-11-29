@@ -40,6 +40,9 @@ nonisolated final class JobApplication: EditableRecord {
     var company: String
     var position: String
     var jobDescription: String
+    /// The posting's web address, as the user pasted or typed it.
+    var jobLink = ""
+    var location = ""
     /// Optional: a wishlist entry has no application date yet.
     var applicationDate: Date?
     /// Raw string because enum comparisons in `#Predicate` are unreliable.
