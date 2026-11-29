@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 29/11/26.
 //
 
+import CoreData
 import Foundation
 
 /// A copy of a workspace's store files, untouched, made just before Civa opens them with a new
@@ -24,7 +25,8 @@ nonisolated enum SafetyCopy {
         "SafetyCopy.\(workspace.id.uuidString).\(CivaSchema.versionIdentifier)"
     }
 
-    /// nil: already copied for this schema version, or there was no store yet (recorded, so a later launch never copies).
+    /// nil: already copied for this schema version, or there was no store yet, or it is already this version
+    /// (recorded, so a later launch never copies).
     /// Call before anything opens the store, so a plain file copy is consistent.
     @discardableResult
     static func makeIfNeeded(for workspace: Workspace, store: URL, defaults: UserDefaults = .standard,
@@ -33,6 +35,9 @@ nonisolated enum SafetyCopy {
         guard defaults.string(forKey: key) == nil else { return nil }
         // A new user: nothing to protect, and a store made later is already this version.
         guard StoreFiles.exists(store) else { defaults.set("", forKey: key); return nil }
+        // Already this version (a restored workspace, say): no update to protect it from.
+        // Metadata that can't be read falls through to a copy.
+        guard !isCurrentVersion(store) else { defaults.set("", forKey: key); return nil }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm"
@@ -46,6 +51,12 @@ nonisolated enum SafetyCopy {
         }
         defaults.set(copy.path, forKey: key)
         return copy
+    }
+
+    private static func isCurrentVersion(_ store: URL) -> Bool {
+        let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: store)
+        let versions = metadata?["NSStoreModelVersionIdentifiers"] as? [String] ?? []
+        return versions.contains("\(CivaSchema.versionIdentifier)")
     }
 
     /// The saved copy, if its folder is still there.

@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 29/11/26.
 //
 
+import CoreData
 import Foundation
 import SwiftData
 import Testing
@@ -24,12 +25,17 @@ struct SafetyCopyTests {
         try container.mainContext.save()
     }
 
+    /// A Civa 1.2.0 store, which this build would update.
+    private func oldStore() throws -> URL {
+        try FixtureStore.extract(into: root)
+    }
+
     private func subfolders() -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: nil)) ?? []
     }
 
     @Test func copiesOnceBeforeTheFirstOpen() throws {
-        try savedStore()
+        let store = try oldStore()
         let workspace = Workspace(id: UUID(), name: "Dara", isOriginal: true)
         let made = try #require(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies))
         #expect(try Data(contentsOf: made.appending(path: "Civa.store")) == Data(contentsOf: store))
@@ -52,7 +58,7 @@ struct SafetyCopyTests {
     }
 
     @Test func failureNamesTheReason() throws {
-        try savedStore()
+        let store = try oldStore()
         let blocker = root.appending(path: "blocker")
         try Data().write(to: blocker)
         let workspace = Workspace(id: UUID(), name: "Dara", isOriginal: true)
@@ -67,7 +73,7 @@ struct SafetyCopyTests {
     }
 
     @Test func slashAndColonInANameStayInsideTheFolder() throws {
-        try savedStore()
+        let store = try oldStore()
         let workspace = Workspace(id: UUID(), name: "A/B: C", isOriginal: true)
         let made = try #require(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies))
         #expect(made.deletingLastPathComponent().standardizedFileURL == copies.standardizedFileURL)
@@ -76,10 +82,21 @@ struct SafetyCopyTests {
     }
 
     @Test func aMissingCopyFolderIsNotReported() throws {
-        try savedStore()
+        let store = try oldStore()
         let workspace = Workspace(id: UUID(), name: "Dara", isOriginal: true)
         let made = try #require(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies))
         try FileManager.default.removeItem(at: made)
+        #expect(SafetyCopy.existingCopy(for: workspace, defaults: defaults) == nil)
+    }
+
+    @Test func aStoreAlreadyThisVersionGetsNoCopy() throws {
+        try savedStore()
+        // SwiftData records the schema version in a new store's metadata, which the skip relies on.
+        let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: store)
+        #expect(metadata["NSStoreModelVersionIdentifiers"] as? [String] == ["2.0.0"])
+        let workspace = Workspace(id: UUID(), name: "Restored", isOriginal: false)
+        #expect(try SafetyCopy.makeIfNeeded(for: workspace, store: store, defaults: defaults, folder: copies) == nil)
+        #expect(subfolders().isEmpty)
         #expect(SafetyCopy.existingCopy(for: workspace, defaults: defaults) == nil)
     }
 
