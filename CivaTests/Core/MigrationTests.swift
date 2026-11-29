@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 29/11/26.
 //
 
+import CoreData
 import Foundation
 import SwiftData
 import Testing
@@ -29,7 +30,11 @@ struct MigrationTests {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: target)
         }
-        return folder.appending(path: "fixture/Civa.store")
+        let store = folder.appending(path: "fixture/Civa.store")
+        // Before anything opens it: the fixture must really be a pre-2.0.0 store, or the gate tests no migration.
+        let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: store)
+        #expect(metadata["NSStoreModelVersionIdentifiers"] as? [String] == ["1.0.0"])
+        return store
     }
 
     private func count<Model: PersistentModel>(_ type: Model.Type, in context: ModelContext) throws -> Int {
