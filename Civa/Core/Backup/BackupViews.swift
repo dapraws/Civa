@@ -126,7 +126,11 @@ private struct BackupFlow: ViewModifier {
 
     private func backUp() {
         changes.perform {
-            try? context.save()
+            // A failed save would leave edits out of the backup, so stop and say why.
+            do { try context.save() } catch {
+                backUpError = error.localizedDescription
+                return
+            }
             let panel = NSSavePanel()
             panel.allowedContentTypes = [BackupCenter.type]
             panel.nameFieldStringValue = CivaBackup.defaultFileName(on: .now)
