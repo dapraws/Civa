@@ -57,6 +57,10 @@ struct SectionStyleTests {
         #expect(harvard == Resolved(
             order: .organizationFirst, title: .bold, organization: .bold, dates: .regular, location: .regular,
             locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true, locationBelongsToTitle: false))
+        // Tech title-first sections (projects, or no organization) keep dates on the title line.
+        for t in [r(.projects, .tech), r(.experience, .tech, org: false), r(.certifications, .tech)] {
+            #expect(t.order == .titleFirst && t.datesBelongToTitle && !t.locationBelongsToTitle)
+        }
         #expect(r(.education, .harvard).title == .regular)
         #expect(r(.education, .mit).title == .italic)
     }
