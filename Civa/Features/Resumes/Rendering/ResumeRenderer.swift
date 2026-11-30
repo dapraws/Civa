@@ -263,10 +263,11 @@ enum ResumeRenderer {
         var nameRange: NSRange?
         if !person.fullName.isBlank {
             let start = header.length
+            let scale = style.format.nameSize.map { CGFloat($0 / style.format.fontSize) } ?? template.nameScale
             let name = template == .tech
-                ? style.smallCaps(person.fullName, scale: 2.2, bold: true, color: style.accent, alignment: alignment, after: 2)
+                ? style.smallCaps(person.fullName, scale: scale, bold: true, color: style.accent, alignment: alignment, after: 2)
                 : style.text(
-                    person.fullName, scale: template.nameScale, bold: true, color: style.accent,
+                    person.fullName, scale: scale, bold: true, color: style.accent,
                     after: template == .harvard ? 6 + style.format.dividerWidth : 2, alignment: alignment
                 )
             header.append(name)
@@ -298,8 +299,8 @@ enum ResumeRenderer {
         let summaryHasHeading = style.format.showsSummaryHeading == true
         let summary = document.printedSummary
         if !summary.isBlank, !summaryHasHeading {
-            // Part of the header block: same alignment, right under the contact line.
-            header.append(style.text(summary, before: 2, after: 2, alignment: alignment))
+            // Part of the header block, right under the contact line: a centered header keeps it centered.
+            header.append(style.text(summary, before: 2, after: 2, alignment: alignment == .left ? style.bodyAlignment : alignment))
         }
 
         var blocks: [Block] = []
@@ -316,7 +317,7 @@ enum ResumeRenderer {
         if !summary.isBlank, summaryHasHeading {
             let text = NSMutableAttributedString()
             let headingRange = style.appendHeading(String(localized: "Summary"), to: text)
-            text.append(style.text(summary, after: 2))
+            text.append(style.text(summary, after: 2, alignment: style.bodyAlignment))
             blocks.append(Block(
                 text: text, rules: style.dividerOffsets(headingRange, in: text), startsWithHeading: true,
                 spacingBefore: style.format.sectionSpacing
@@ -339,7 +340,7 @@ enum ResumeRenderer {
                     continue
                 }
                 let entryStart = text.length
-                let titleRange = appendEntry(entry, kind: section.kind, to: text, style: style)
+                let titleRange = appendEntry(entry, in: section, to: text, style: style)
                 var block = Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing)
                 block.firstLine = style.lineRect(of: NSRange(location: entryStart, length: 1), in: text)
                 // Link Proof shows the check and makes the title open the proof.
@@ -355,12 +356,13 @@ enum ResumeRenderer {
         return blocks
     }
 
-    /// The entry's lines, in the template's order. Returns the range of the title text, where
-    /// the proof check goes.
+    /// The entry's lines, in its section's resolved style. Returns the range of the title text,
+    /// where the proof check goes.
     private static func appendEntry(
-        _ entry: ResumeEntry, kind: ResumeSection.Kind, to text: NSMutableAttributedString, style: Style
+        _ entry: ResumeEntry, in section: ResumeSection, to text: NSMutableAttributedString, style: Style
     ) -> NSRange {
         let format = style.format
+        let kind = section.kind
         var title = entry.title
         if kind == .education, entry.shows(.grade, in: format), let grade = entry.grade, !grade.isBlank {
             title = [title, grade].filter { !$0.isBlank }.joined(separator: ", ")
@@ -371,32 +373,89 @@ enum ResumeRenderer {
             entry.shows(.workArrangement, in: format) ? entry.workArrangement ?? "" : "",
         ].filter { !$0.isBlank }
         let organization = entry.organization
-        let organizationFirst = [.experience, .organizational, .education].contains(kind)
-            && format.layout != .classic && !organization.isBlank
+        // With no organization, the order has nothing to change.
+        var sectionStyle = section.style
+        if organization.isBlank { sectionStyle?.order = nil }
+        let look = SectionStyleResolver.resolve(
+            kind: kind, template: format.layout, hasOrganization: !organization.isBlank, style: sectionStyle
+        )
+        let organizationFirst = look.order == .organizationFirst
+        let location = entry.shows(.location, in: format) ? entry.location ?? "" : ""
+        let rightLocation = look.locationPlacement == .right ? location : ""
+        let run = style.run
+        // The title with the details that ride with it ("iOS Engineer · Internship"), marked so
+        // the proof check can find it wherever it lands.
+        func titleRun(withDetails: Bool) -> NSAttributedString {
+            let parts = ([title] + (withDetails ? details : [])).map { run($0, look.title) }
+            let marked = NSMutableAttributedString(attributedString: style.joined(parts, " · ", look.title))
+            marked.addAttribute(.entryTitle, value: true, range: NSRange(location: 0, length: marked.length))
+            return marked
+        }
+        // Right-column items, location first: "Jakarta, Indonesia · Mar 2024 – Present".
+        func right(dates showsDates: Bool, location showsLocation: Bool) -> NSAttributedString {
+            style.joined([
+                run(showsLocation ? rightLocation : "", look.location), run(showsDates ? dates : "", look.dates),
+            ], " · ", look.dates)
+        }
 
-        let titleRange: NSRange
-        if organizationFirst {
-            let location = entry.shows(.location, in: format) ? entry.location ?? "" : ""
-            let titleText = ([title] + details).filter { !$0.isBlank }.joined(separator: " · ")
-            // MIT and Harvard: organization … location, then title … dates. Tech: organization …
-            // dates, then title … location.
-            let (right1, right2) = format.layout == .tech ? (dates, location) : (location, dates)
-            // Harvard sets the role in bold and the degree plain, with location and dates plain on
-            // the right; the others set the role in italics.
-            let isHarvard = format.layout == .harvard
-            text.append(style.pair(organization, right1, bold: true, plainRight: isHarvard))
-            let line = style.pair(titleText, right2, bold: isHarvard && kind != .education, italic: !isHarvard, plainRight: isHarvard, after: 1)
-            titleRange = leftRange(of: line, at: text.length)
-            text.append(line)
+        var lines: [(left: NSAttributedString, right: NSAttributedString, base: SectionStyle.Emphasis, holdsTitle: Bool)] = []
+        if look.layout == .oneLine {
+            // "iOS Engineer · Internship, Gojek, Jakarta" with the dates on the right.
+            let inline = look.locationPlacement == .withOrganization ? location : ""
+            let organizationParts = [run(organization, look.organization), run(inline, look.location)]
+            let parts = organizationFirst ? organizationParts + [titleRun(withDetails: true)] : [titleRun(withDetails: true)] + organizationParts
+            let left = style.joined(parts, ", ", organizationFirst ? look.organization : look.title)
+            lines = [(left, right(dates: true, location: true), organizationFirst ? look.organization : look.title, true)]
         } else {
-            let line = style.pair(title, dates, bold: true)
-            titleRange = leftRange(of: line, at: text.length)
-            text.append(line)
-            // A hidden location comes off the end of the subtitle too.
-            let subtitle = ([entry.shows(.location, in: format) ? entry.subtitle : organization] + details).filter { !$0.isBlank }.joined(separator: " · ")
-            if !subtitle.isBlank {
-                text.append(style.text(subtitle, italic: true, after: 1))
+            let titleLine = (
+                left: titleRun(withDetails: organizationFirst),
+                right: right(dates: look.datesBelongToTitle, location: look.locationBelongsToTitle),
+                base: look.title, holdsTitle: true
+            )
+            // Location next to the organization takes what the subtitle carries after it
+            // ("Gojek · Jakarta"), as the title-first templates always printed it.
+            let organizationText = NSMutableAttributedString(attributedString: run(organization, look.organization))
+            if look.locationPlacement == .withOrganization, !location.isBlank {
+                if entry.subtitle != organization {
+                    let separator = String(entry.subtitle.dropFirst(organization.count).dropLast(location.count))
+                    organizationText.append(run(separator, look.organization))
+                    organizationText.append(run(location, look.location))
+                } else if section.style?.locationPlacement == .withOrganization {
+                    // A subtitle without the location: chosen explicitly, so it still shows.
+                    if !organization.isBlank { organizationText.append(run(" · ", look.organization)) }
+                    organizationText.append(run(location, look.location))
+                }
             }
+            let organizationLine = (
+                left: style.joined(
+                    [organizationText] + (organizationFirst ? [] : details.map { run($0, look.organization) }),
+                    " · ", look.organization
+                ),
+                right: right(dates: !look.datesBelongToTitle, location: !look.locationBelongsToTitle),
+                base: look.organization, holdsTitle: false
+            )
+            if organizationFirst {
+                lines = [organizationLine, titleLine]
+            } else {
+                lines = [titleLine]
+                if !organizationLine.left.string.isBlank || !organizationLine.right.string.isBlank {
+                    lines.append(organizationLine)
+                }
+            }
+        }
+
+        // A blank title keeps the check on its line's first character, as before styles.
+        var titleRange = NSRange(location: text.length, length: 1)
+        for (index, line) in lines.enumerated() {
+            // The entry's last heading line takes 1 pt below; the first of two takes none.
+            let after: CGFloat = index > 0 || look.layout == .oneLine ? 1 : 0
+            let paired = NSMutableAttributedString(attributedString: style.pair(line.left, line.right, base: line.base, after: after))
+            if line.holdsTitle {
+                titleRange.location = text.length
+                titleRange = paired.range(of: .entryTitle, offsetBy: text.length) ?? titleRange
+            }
+            paired.removeAttribute(.entryTitle, range: NSRange(location: 0, length: paired.length))
+            text.append(paired)
         }
         if kind == .education {
             if entry.shows(.thesis, in: format), let thesis = entry.thesis, !thesis.isBlank {
@@ -408,22 +467,13 @@ enum ResumeRenderer {
             }
         }
         for bullet in entry.bullets where !bullet.isBlank {
-            text.append(style.text("•\t\(bullet)", after: 1, indent: 12))
+            text.append(style.text("•\t\(bullet)", after: 1, indent: 12, alignment: style.bodyAlignment))
         }
         // Room for the proof check after the title, without adding a character.
         if entry.proofLink(format) != nil, titleRange.length > 0 {
             text.addAttribute(.kern, value: format.fontSize * 1.1, range: NSRange(location: NSMaxRange(titleRange) - 1, length: 1))
         }
         return titleRange
-    }
-
-    /// Where the left part of a `Style.pair` line ends: before the tab, or at the end of a left
-    /// part that wrapped past the right part. At least one character, for the proof check.
-    private static func leftRange(of line: NSAttributedString, at start: Int) -> NSRange {
-        let string = line.string as NSString
-        let end = string.contains("\u{2028}") ? string.length - 1
-            : string.range(of: "\t").location != NSNotFound ? string.range(of: "\t").location : string.length - 1
-        return NSRange(location: start, length: max(1, end))
     }
 
     /// "Thesis: On-device speech recognition", with the label in bold.
@@ -449,6 +499,30 @@ private extension NSAttributedString {
         guard string.hasSuffix("\n") else { return self }
         return attributedSubstring(from: NSRange(location: 0, length: length - 1))
     }
+
+    /// Without spaces and tabs at either end, as `String.trimmingCharacters(in: .whitespaces)`.
+    var trimmingWhitespace: NSAttributedString {
+        let string = string as NSString
+        let first = string.rangeOfCharacter(from: CharacterSet.whitespaces.inverted)
+        guard first.location != NSNotFound else { return NSAttributedString() }
+        let last = string.rangeOfCharacter(from: CharacterSet.whitespaces.inverted, options: .backwards)
+        return attributedSubstring(from: NSRange(location: first.location, length: NSMaxRange(last) - first.location))
+    }
+
+    /// From the first to the last character carrying `key`, moved by `offset`; nil when none do.
+    func range(of key: NSAttributedString.Key, offsetBy offset: Int) -> NSRange? {
+        var span: NSRange?
+        enumerateAttribute(key, in: NSRange(location: 0, length: length)) { value, range, _ in
+            guard value != nil else { return }
+            span = span.map { NSUnionRange($0, range) } ?? range
+        }
+        return span.map { NSRange(location: $0.location + offset, length: $0.length) }
+    }
+}
+
+private extension NSAttributedString.Key {
+    /// Marks an entry's title while its line is built; removed before drawing.
+    static let entryTitle = Self("CivaEntryTitle")
 }
 
 nonisolated extension ResumeEntry {
@@ -547,27 +621,53 @@ private struct Style {
 
     /// One line with a left and a right part, like a title and its dates. The right part stays
     /// on the first line at the right edge and the left part wraps before it, so a long title
-    /// never pushes the dates down. `plainRight` sets the right part in the regular weight.
+    /// never pushes the dates down. Both parts are runs from `run(_:_:)`, each in its own
+    /// emphasis; the tab and line breaks take `base`.
     ///
     /// It stays one paragraph in reading order (left, right, rest of left), so text extraction
     /// and ATS parsers read it as before: the part of the left that fits beside the right part,
     /// a right tab, the right part, then a line break and the rest of the left.
     func pair(
-        _ left: String, _ right: String, bold: Bool = false, italic: Bool = false, plainRight: Bool = false, after: CGFloat = 0
+        _ left: NSAttributedString, _ right: NSAttributedString, base: SectionStyle.Emphasis, after: CGFloat = 0
     ) -> NSAttributedString {
-        guard !right.isBlank else { return text(left, bold: bold, italic: italic, after: after) }
-        let rightFont = font(scale: 1, bold: bold && !plainRight, italic: italic && !plainRight)
-        let room = ceil((right as NSString).size(withAttributes: [.font: rightFont]).width) + format.fontSize
-        let fits = firstLineLength(of: text(left, bold: bold, italic: italic, tail: room))
-        let head = (left as NSString).substring(to: min(fits, (left as NSString).length))
-        let rest = (left as NSString).substring(from: (head as NSString).length).trimmingCharacters(in: .whitespaces)
-        let headText = head.trimmingCharacters(in: .whitespaces)
-        // U+2028 breaks the line without starting a new paragraph, so the spacing stays as one line.
-        let string = "\(headText)\t\(right)" + (rest.isEmpty ? "" : "\u{2028}\(rest)")
-        let line = NSMutableAttributedString(attributedString: text(string, bold: bold, italic: italic, after: after, rightTab: width))
-        let rightRange = NSRange(location: (headText as NSString).length + 1, length: (right as NSString).length)
-        line.addAttribute(.font, value: rightFont, range: rightRange)
+        let line = NSMutableAttributedString()
+        if right.string.isBlank {
+            line.append(left)
+        } else {
+            let room = ceil(right.size().width) + format.fontSize
+            let measured = NSMutableAttributedString(attributedString: left)
+            measured.append(run("\n", base))
+            measured.addAttribute(.paragraphStyle, value: paragraph(tail: room), range: NSRange(location: 0, length: measured.length))
+            let fits = min(firstLineLength(of: measured), left.length)
+            line.append(left.attributedSubstring(from: NSRange(location: 0, length: fits)).trimmingWhitespace)
+            line.append(run("\t", base))
+            line.append(right)
+            let rest = left.attributedSubstring(from: NSRange(location: fits, length: left.length - fits)).trimmingWhitespace
+            if rest.length > 0 {
+                // U+2028 breaks the line without starting a new paragraph, so the spacing stays as one line.
+                line.append(run("\u{2028}", base))
+                line.append(rest)
+            }
+        }
+        line.append(run("\n", base))
+        let lineStyle = paragraph(after: after, rightTab: right.string.isBlank ? nil : width)
+        line.addAttribute(.paragraphStyle, value: lineStyle, range: NSRange(location: 0, length: line.length))
         return line
+    }
+
+    /// `string` in `emphasis`, a piece of a `pair` line.
+    func run(_ string: String, _ emphasis: SectionStyle.Emphasis) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: attributes(bold: emphasis == .bold, italic: emphasis == .italic))
+    }
+
+    /// The parts that aren't blank, with `separator` in `emphasis` between them.
+    func joined(_ parts: [NSAttributedString], _ separator: String, _ emphasis: SectionStyle.Emphasis) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        for part in parts where !part.string.isBlank {
+            if result.length > 0 { result.append(run(separator, emphasis)) }
+            result.append(part)
+        }
+        return result
     }
 
     /// How many characters of `text` its first line holds.
@@ -598,15 +698,16 @@ private struct Style {
         // The section spacing above is added by the layout; this is the room below, before the first entry.
         let before: CGFloat = 0
         let after: CGFloat = format.dividers ? 6 + format.dividerWidth : 5
+        let scale = format.headingSize.map { CGFloat($0 / format.fontSize) } ?? format.layout.headingScale
         switch format.layout {
         case .classic:
-            text.append(self.text(title, scale: 1.1, bold: true, color: accent, before: before, after: after))
+            text.append(self.text(title, scale: scale, bold: true, color: accent, before: before, after: after))
         case .mit:
-            text.append(self.text(title.uppercased(), bold: true, color: accent, before: before, after: after))
+            text.append(self.text(title.uppercased(), scale: scale, bold: true, color: accent, before: before, after: after))
         case .harvard:
-            text.append(self.text(title, scale: 1.05, bold: true, color: accent, before: before, after: after, alignment: .center))
+            text.append(self.text(title, scale: scale, bold: true, color: accent, before: before, after: after, alignment: .center))
         case .tech:
-            text.append(smallCaps(title, scale: 1.15, bold: false, color: accent, alignment: .left, before: before, after: after))
+            text.append(smallCaps(title, scale: scale, bold: false, color: accent, alignment: .left, before: before, after: after))
         }
         return NSRange(location: start, length: text.length - start)
     }
@@ -625,11 +726,23 @@ private struct Style {
             ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
     }
 
+    /// The summary's and bullets' alignment; lines with a right column, headings and the header
+    /// never justify.
+    var bodyAlignment: NSTextAlignment { format.alignment == .justified ? .justified : .left }
+
     func attributes(
         scale: CGFloat = 1, bold: Bool = false, italic: Bool = false, color: NSColor = .black,
         before: CGFloat = 0, after: CGFloat = 0, indent: CGFloat = 0, rightTab: CGFloat? = nil,
         alignment: NSTextAlignment = .left, tail: CGFloat = 0
     ) -> [NSAttributedString.Key: Any] {
+        let paragraph = paragraph(before: before, after: after, indent: indent, rightTab: rightTab, alignment: alignment, tail: tail)
+        return [.font: font(scale: scale, bold: bold, italic: italic), .foregroundColor: color, .paragraphStyle: paragraph]
+    }
+
+    func paragraph(
+        before: CGFloat = 0, after: CGFloat = 0, indent: CGFloat = 0, rightTab: CGFloat? = nil,
+        alignment: NSTextAlignment = .left, tail: CGFloat = 0
+    ) -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = format.lineSpacing
         paragraph.paragraphSpacingBefore = before
@@ -641,7 +754,7 @@ private struct Style {
             indent > 0 ? NSTextTab(textAlignment: .left, location: indent) : nil,
             rightTab.map { NSTextTab(textAlignment: .right, location: $0) },
         ].compactMap(\.self)
-        return [.font: font(scale: scale, bold: bold, italic: italic), .foregroundColor: color, .paragraphStyle: paragraph]
+        return paragraph
     }
 
     /// One paragraph, ending in a newline.

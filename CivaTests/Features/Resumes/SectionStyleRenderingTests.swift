@@ -58,7 +58,8 @@ struct SectionStyleRenderingTests {
 
     /// Resumes without section styles or the new format options print exactly as before them.
     /// `Fixtures/render-baseline.json` was rendered by the renderer before section styles. When
-    /// this fails, today's output is written next to the test run for a diff.
+    /// this fails, today's output goes to the app container's tmp folder and, base64 between
+    /// RENDER-BASELINE markers, to the test log (the container isn't readable from outside).
     @Test func unstyledOutputIsUnchanged() throws {
         let renders = try unstyledRenders()
         let encoder = JSONEncoder()
@@ -81,5 +82,156 @@ struct SectionStyleRenderingTests {
                 #expect(before.lines == after.lines, "\(name) page \(index + 1): line boxes; see \(actual.path)")
             }
         }
+    }
+
+    // MARK: - Styles
+
+    private func document(
+        _ template: ResumeFormat.Template, experience: SectionStyle? = nil, certifications: SectionStyle? = nil
+    ) -> ResumeDocument {
+        var document = ResumeDocument(header: ResumeHeader(fullName: "Raka Pratama", email: "raka@example.com"))
+        document.summary = "iOS engineer."
+        var work = ResumeSection(kind: .experience, style: experience)
+        work.entries = [ResumeEntry(
+            title: "iOS Engineer", subtitle: "Gojek · Jakarta, Indonesia", dates: "2024 – Present",
+            bullets: ["Rebuilt checkout"], location: "Jakarta, Indonesia"
+        )]
+        var certs = ResumeSection(kind: .certifications, style: certifications)
+        certs.entries = [ResumeEntry(title: "Azure AI Fundamentals", subtitle: "Microsoft", dates: "2025")]
+        document.sections = [work, certs]
+        document.format.apply(template)
+        return document
+    }
+
+    private func pdf(_ document: ResumeDocument) throws -> PDFDocument {
+        try #require(PDFDocument(data: ResumeRenderer.pdf(for: document)))
+    }
+
+    /// The text with every run of whitespace as one space: PDFKit breaks right-column text oddly.
+    private func flat(_ pdf: PDFDocument) -> String {
+        (pdf.string ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    private func box(_ string: String, in pdf: PDFDocument) throws -> CGRect {
+        let page = try #require(pdf.page(at: 0))
+        return try #require(pdf.findString(string, withOptions: []).first, "\(string)").bounds(for: page)
+    }
+
+    private func sameLine(_ a: String, _ b: String, in pdf: PDFDocument) throws -> Bool {
+        try abs(box(a, in: pdf).midY - box(b, in: pdf).midY) < 2
+    }
+
+    @Test func titleFirstReadsTitleThenOrganization() throws {
+        let mit = try pdf(document(.mit, experience: SectionStyle(order: .titleFirst)))
+        let text = flat(mit)
+        let role = try #require(text.range(of: "iOS Engineer")?.lowerBound)
+        let company = try #require(text.range(of: "Gojek")?.lowerBound)
+        #expect(role < company, "\(text)")
+        // MIT: dates stay with the title, location with the organization.
+        #expect(try sameLine("iOS Engineer", "2024", in: mit))
+        #expect(try sameLine("Gojek", "Jakarta", in: mit))
+        // Tech: dates belong to the organization and location to the title, and they move with them.
+        let tech = try pdf(document(.tech, experience: SectionStyle(order: .titleFirst)))
+        #expect(try sameLine("iOS Engineer", "Jakarta", in: tech))
+        #expect(try sameLine("Gojek", "2024", in: tech))
+        #expect(try box("iOS Engineer", in: tech).midY > box("Gojek", in: tech).midY)
+    }
+
+    @Test(arguments: ResumeFormat.Template.allCases)
+    func oneLineEntryIsOneLine(_ template: ResumeFormat.Template) throws {
+        let pdf = try pdf(document(template, certifications: SectionStyle(layout: .oneLine)))
+        #expect(try sameLine("Azure AI Fundamentals", "Microsoft", in: pdf))
+        #expect(try sameLine("Azure AI Fundamentals", "2025", in: pdf))
+        #expect(flat(pdf).contains("Azure AI Fundamentals, Microsoft"), "\(flat(pdf))")
+        let page = try #require(pdf.page(at: 0))
+        let lines = (page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() ?? []).filter {
+            ($0.string ?? "").contains("Azure")
+        }
+        #expect(lines.count == 1)
+        #expect(lines.first?.string?.contains("Microsoft") == true)
+    }
+
+    @Test func locationNextToOrganization() throws {
+        let pdf = try pdf(document(.mit, experience: SectionStyle(locationPlacement: .withOrganization)))
+        #expect(flat(pdf).contains("Gojek · Jakarta, Indonesia"), "\(flat(pdf))")
+        let page = try #require(pdf.page(at: 0))
+        let rightEdge = page.bounds(for: .mediaBox).width - ResumeFormat.Margins.normal.size
+        #expect(try box("Jakarta", in: pdf).maxX < rightEdge - 50)
+        #expect(try sameLine("Gojek", "Jakarta", in: pdf))
+    }
+
+    /// PDFKit's text pulls bold right-column runs out of their line (today's dates too), so the
+    /// order on the line is checked by position as well as by text.
+    @Test func rightColumnReadsLocationThenDates() throws {
+        let style = SectionStyle(order: .titleFirst, locationPlacement: .right, layout: .oneLine)
+        let pdf = try pdf(document(.classic, experience: style))
+        let text = flat(pdf)
+        #expect(text.contains("iOS Engineer, Gojek Jakarta, Indonesia"), "\(text)")
+        #expect(text.contains("· 2024 – Present"), "\(text)")
+        let line = try ["iOS Engineer", "Gojek", "Jakarta", "·", "2024", "Present"].map { try box($0, in: pdf) }
+        #expect(Set(line.map { Int($0.midY) }).count == 1, "\(line)")
+        #expect(zip(line, line.dropFirst()).allSatisfy { $0.maxX < $1.minX }, "\(line)")
+        let rightEdge = try #require(pdf.page(at: 0)).bounds(for: .mediaBox).width - ResumeFormat.Margins.normal.size
+        #expect(abs(line[5].maxX - rightEdge) < 1.5)
+    }
+
+    @Test func justifiedBulletsKeepWords() throws {
+        var document = document(.classic)
+        let bullet = "Rebuilt the GoPay payment confirmation flow in SwiftUI, cutting checkout drop-off by 14% across every market and every device"
+        document.sections[0].entries[0].bullets = [bullet, bullet]
+        document.summary = String(repeating: "Ships SwiftUI features used by millions and cares about performance. ", count: 3)
+        let left = try pdf(document)
+        document.format.alignment = .justified
+        let justified = try pdf(document)
+        #expect(flat(left) == flat(justified))
+        // The first line of a wrapped bullet now reaches the right margin.
+        func firstLineEnd(_ pdf: PDFDocument) throws -> CGFloat {
+            let page = try #require(pdf.page(at: 0))
+            let lines = page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() ?? []
+            return try #require(lines.first { ($0.string ?? "").contains("Rebuilt the GoPay") }).bounds(for: page).maxX
+        }
+        let rightEdge = try #require(left.page(at: 0)).bounds(for: .mediaBox).width - ResumeFormat.Margins.normal.size
+        #expect(try abs(firstLineEnd(justified) - rightEdge) < 1.5)
+        #expect(try firstLineEnd(left) < rightEdge - 3)
+    }
+
+    @Test func sizesChangeGlyphHeights() throws {
+        var document = document(.classic)
+        document.format.nameSize = 14
+        document.format.headingSize = 10
+        let small = try pdf(document)
+        document.format.nameSize = 24
+        document.format.headingSize = 16
+        let large = try pdf(document)
+        #expect(try box("Raka Pratama", in: large).height > box("Raka Pratama", in: small).height + 4)
+        #expect(try box("Experience", in: large).height > box("Experience", in: small).height + 2)
+    }
+
+    @Test func noEntrySplitsAcrossPages() throws {
+        var document = document(.mit, experience: SectionStyle(layout: .oneLine))
+        document.format.alignment = .justified
+        document.sections[0].entries = (1...8).map { index in
+            ResumeEntry(
+                title: "Engineer \(index)", subtitle: "Company \(index)", dates: "2024 – Present",
+                bullets: (1...5).map { "Result \(index).\($0): shipped the feature to every user on time, across every platform we support." }
+            )
+        }
+        let pdf = try pdf(document)
+        #expect(pdf.pageCount > 1)
+        for index in 1...8 {
+            let pages = (0..<pdf.pageCount).filter { (pdf.page(at: $0)?.string ?? "").contains("Result \(index).") }
+            #expect(pages.count == 1, "Engineer \(index) spans pages \(pages)")
+        }
+    }
+
+    /// The proof link still covers the title's line when the title sits mid-line.
+    @Test func proofLinkCoversTheOneLineTitle() throws {
+        var document = document(.mit, certifications: SectionStyle(order: .organizationFirst, layout: .oneLine))
+        document.sections[1].entries[0].proofURL = "https://learn.microsoft.com/cert"
+        let pdf = try pdf(document)
+        #expect(flat(pdf).contains("Microsoft, Azure AI Fundamentals"), "\(flat(pdf))")
+        let page = try #require(pdf.page(at: 0))
+        let title = try box("Fundamentals", in: pdf)
+        #expect(page.annotations.contains { $0.url != nil && $0.bounds.contains(CGPoint(x: title.midX, y: title.midY)) })
     }
 }
