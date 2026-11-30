@@ -16,6 +16,8 @@ nonisolated struct JobPostingFields: Equatable {
     /// True when the details came from the page's title because the page has no structured
     /// posting; the description then stays empty and has to be pasted.
     var fromTitleOnly = false
+    /// True when Apple Intelligence supplied at least one of the details.
+    var readWithModel = false
 
     var isEmpty: Bool { position.isEmpty && company.isEmpty && location.isEmpty && description.isEmpty }
 }
@@ -108,7 +110,7 @@ nonisolated enum JobPostingReader {
         return found
     }
 
-    private static let navPrefixes = ["sign in", "log in", "login", "skip to", "lewati", "we use cookies", "this site uses cookies", "cookie", "accept all", "menu", "home"]
+    static let navPrefixes = ["sign in", "log in", "login", "skip to", "lewati", "we use cookies", "this site uses cookies", "cookie", "accept all", "menu", "home"]
 
     private static func isTitleLike(_ line: String) -> Bool {
         let lower = line.lowercased()
