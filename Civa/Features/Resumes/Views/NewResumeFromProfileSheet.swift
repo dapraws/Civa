@@ -30,8 +30,8 @@ struct NewResumeFromProfileSheet: View {
     @State private var selected: Set<UUID> = []
     /// On by default when there's no Master Resume yet.
     @State private var makesMaster: Bool?
-    /// The default template until the user picks; the inner nil is Classic.
-    @State private var templateChoice: UUID??
+    /// The default template, else Classic, until the user picks.
+    @State private var templateChoice: TemplateChoice?
     @State private var saveError: String?
 
     var body: some View {
@@ -50,11 +50,12 @@ struct NewResumeFromProfileSheet: View {
                         Text("Tailored resumes start as a copy of your Master Resume.")
                     }
                 }
-                if !templates.isEmpty {
-                    Section {
-                        Picker("Template", selection: Binding(get: { templateID }, set: { templateChoice = .some($0) })) {
-                            Text(ResumeFormat.Template.classic.title).tag(UUID?.none)
-                            ForEach(templates) { Text($0.name).tag(Optional($0.id)) }
+                Section {
+                    Picker("Template", selection: Binding(get: { choice }, set: { templateChoice = $0 })) {
+                        ForEach(ResumeFormat.Template.allCases, id: \.self) { Text($0.title).tag(TemplateChoice.builtIn($0)) }
+                        if !templates.isEmpty {
+                            Divider()
+                            ForEach(templates) { Text($0.name).tag(TemplateChoice.custom($0.id)) }
                         }
                     }
                 }
@@ -146,8 +147,8 @@ struct NewResumeFromProfileSheet: View {
         }
     }
 
-    private var templateID: UUID? {
-        templateChoice ?? templates.first(where: \.isDefault)?.id
+    private var choice: TemplateChoice {
+        templateChoice ?? templates.first(where: \.isDefault).map { .custom($0.id) } ?? .builtIn(.classic)
     }
 
     private func chosen(_ id: UUID) -> Binding<Bool> {
@@ -167,10 +168,15 @@ struct NewResumeFromProfileSheet: View {
             certifications: certifications.filter { selected.contains($0.id) },
             skills: skills.filter { selected.contains($0.id) }
         )
-        let resume = Resume(
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            document: ResumeBuilder.document(from: selection, template: templates.first { $0.id == templateID })
-        )
+        var document: ResumeDocument
+        switch choice {
+        case .builtIn(let template):
+            document = ResumeBuilder.document(from: selection)
+            document.format.apply(template)
+        case .custom(let id):
+            document = ResumeBuilder.document(from: selection, template: templates.first { $0.id == id })
+        }
+        let resume = Resume(title: title.trimmingCharacters(in: .whitespacesAndNewlines), document: document)
         context.insert(resume)
         resume.recordSnapshot(.created, in: context)
         do {

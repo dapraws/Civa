@@ -58,7 +58,7 @@ struct ResumeFormatBar: View {
             FlowLayout(spacing: 0, rowSpacing: 4) {
                 RibbonGroup("Template") {
                     templateMenu
-                    .help("Template: sets the layout, and a font you can still change")
+                    .help("Template: a built-in look or one you saved. Sets the layout, a font you can still change, and section styles. Save or manage your own templates here too.")
                     .popoverTip(currentTip(CivaTip.ribbon), arrowEdge: .top)
                 }
                 RibbonGroup("Font") {
@@ -539,7 +539,7 @@ extension ResumeFormat.Accent {
 }
 
 /// A built-in template or one of the user's own, by id.
-private enum TemplateChoice: Hashable {
+enum TemplateChoice: Hashable {
     case builtIn(ResumeFormat.Template)
     case custom(UUID)
 }
