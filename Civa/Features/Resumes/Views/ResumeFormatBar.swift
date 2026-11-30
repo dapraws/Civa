@@ -54,17 +54,24 @@ struct ResumeFormatBar: View {
                     }
                     .help("Font size")
                     RibbonPicker("Name Size", selection: Binding(get: { format.resolvedNameSize }, set: { format.nameSize = $0 }), value: "\(format.resolvedNameSize.formatted()) pt") {
-                        ForEach(sizeOptions(ResumeFormat.nameSizes, including: format.resolvedNameSize), id: \.self) {
+                        ForEach(sizeOptions(ResumeFormat.nameSizes, step: 1, including: format.resolvedNameSize), id: \.self) {
                             Text("\($0.formatted()) pt").tag($0)
                         }
                     }
                     .help("Size of your name")
                     RibbonPicker("Heading Size", selection: Binding(get: { format.resolvedHeadingSize }, set: { format.headingSize = $0 }), value: "\(format.resolvedHeadingSize.formatted()) pt") {
-                        ForEach(sizeOptions(ResumeFormat.headingSizes, including: format.resolvedHeadingSize), id: \.self) {
+                        ForEach(sizeOptions(ResumeFormat.headingSizes, step: 0.5, including: format.resolvedHeadingSize), id: \.self) {
                             Text("\($0.formatted()) pt").tag($0)
                         }
                     }
                     .help("Size of section headings")
+                    Button("Reset Sizes") {
+                        format.nameSize = nil
+                        format.headingSize = nil
+                    }
+                    .civaButton(.secondary, size: .small)
+                    .disabled(format.nameSize == nil && format.headingSize == nil)
+                    .help("Name and heading sizes follow the template again")
                     CivaMenuPicker("Color", selection: $format.accent, value: Text(format.accent.title)) {
                         ForEach(ResumeFormat.Accent.allCases, id: \.self) { accent in
                             Label {
@@ -87,13 +94,6 @@ struct ResumeFormatBar: View {
                         ForEach(TextAlignmentChoice.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .help("Align the summary and bullets to the left, or justify them")
-                    Button("Reset Sizes") {
-                        format.nameSize = nil
-                        format.headingSize = nil
-                    }
-                    .civaButton(.secondary, size: .small)
-                    .disabled(format.nameSize == nil && format.headingSize == nil)
-                    .help("Name and heading sizes follow the template again")
                 }
                 RibbonGroup("Spacing") {
                     RibbonItem("Lines", guide: .lineSpacing, help: "Space between lines, as a multiple of the font's height", onHover: onHoverGuide) {
@@ -178,9 +178,9 @@ struct ResumeFormatBar: View {
         format.sideMargin == format.margins ? format.margins.inches : "\(format.margins.inches) · \(format.sideMargin.inches)"
     }
 
-    /// Whole points in range, plus the template's own size when it falls between them.
-    private func sizeOptions(_ range: ClosedRange<Double>, including current: Double) -> [Double] {
-        Set(Array(stride(from: range.lowerBound, through: range.upperBound, by: 1)) + [current]).sorted()
+    /// Points in range, `step` apart, plus the template's own size when it falls between them.
+    private func sizeOptions(_ range: ClosedRange<Double>, step: Double, including current: Double) -> [Double] {
+        Set(Array(stride(from: range.lowerBound, through: range.upperBound, by: step)) + [current]).sorted()
     }
 
     private func lineSpacingName(_ value: Double) -> String {
