@@ -261,9 +261,10 @@ enum ResumeRenderer {
         let person = document.header.printed
         let alignment: NSTextAlignment = template == .classic ? .left : .center
         var nameRange: NSRange?
+        let nameScale = style.format.nameSize.map { CGFloat($0 / style.format.fontSize) } ?? template.nameScale
         if !person.fullName.isBlank {
             let start = header.length
-            let scale = style.format.nameSize.map { CGFloat($0 / style.format.fontSize) } ?? template.nameScale
+            let scale = nameScale
             let name = template == .tech
                 ? style.smallCaps(person.fullName, scale: scale, bold: true, color: style.accent, alignment: alignment, after: 2)
                 : style.text(
@@ -274,8 +275,8 @@ enum ResumeRenderer {
             nameRange = NSRange(location: start, length: (person.fullName as NSString).length)
         }
         if !person.headline.isBlank {
-            // Never larger than the name: Harvard sets the name at body size.
-            header.append(style.text(person.headline, scale: min(1.1, template.nameScale), after: 2, alignment: alignment))
+            // Never larger than the name: Harvard sets the name at body size, and a chosen name size can be small.
+            header.append(style.text(person.headline, scale: min(1.1, nameScale), after: 2, alignment: alignment))
         }
         // Links get real link areas: left to the viewer, a URL that wraps opens only its first line.
         let contactParts: [(text: String, url: URL?)] = [
@@ -299,7 +300,8 @@ enum ResumeRenderer {
         let summaryHasHeading = style.format.showsSummaryHeading == true
         let summary = document.printedSummary
         if !summary.isBlank, !summaryHasHeading {
-            // Part of the header block, right under the contact line: a centered header keeps it centered.
+            // Part of the header block, right under the contact line. MIT, Harvard and Tech center
+            // the header, so the summary there stays centered even when justified; only Classic's justifies.
             header.append(style.text(summary, before: 2, after: 2, alignment: alignment == .left ? style.bodyAlignment : alignment))
         }
 
@@ -380,6 +382,11 @@ enum ResumeRenderer {
             kind: kind, template: format.layout, hasOrganization: !organization.isBlank, style: sectionStyle
         )
         let organizationFirst = look.order == .organizationFirst
+        // Employment type and work arrangement ride with the title where the template prints them
+        // there (organization first), and stay with it when the order flips.
+        let detailsWithTitle = organizationFirst || SectionStyleResolver.resolve(
+            kind: kind, template: format.layout, hasOrganization: !organization.isBlank, style: nil
+        ).order == .organizationFirst
         let location = entry.shows(.location, in: format) ? entry.location ?? "" : ""
         let rightLocation = look.locationPlacement == .right ? location : ""
         let run = style.run
@@ -408,7 +415,7 @@ enum ResumeRenderer {
             lines = [(left, right(dates: true, location: true), organizationFirst ? look.organization : look.title, true)]
         } else {
             let titleLine = (
-                left: titleRun(withDetails: organizationFirst),
+                left: titleRun(withDetails: detailsWithTitle),
                 right: right(dates: look.datesBelongToTitle, location: look.locationBelongsToTitle),
                 base: look.title, holdsTitle: true
             )
@@ -428,7 +435,7 @@ enum ResumeRenderer {
             }
             let organizationLine = (
                 left: style.joined(
-                    [organizationText] + (organizationFirst ? [] : details.map { run($0, look.organization) }),
+                    [organizationText] + (detailsWithTitle ? [] : details.map { run($0, look.organization) }),
                     " · ", look.organization
                 ),
                 right: right(dates: !look.datesBelongToTitle, location: !look.locationBelongsToTitle),

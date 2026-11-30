@@ -220,7 +220,9 @@ struct SectionStyleRenderingTests {
         #expect(pdf.pageCount > 1)
         for index in 1...8 {
             let pages = (0..<pdf.pageCount).filter { (pdf.page(at: $0)?.string ?? "").contains("Result \(index).") }
+            let titlePages = (0..<pdf.pageCount).filter { (pdf.page(at: $0)?.string ?? "").contains("Engineer \(index)") }
             #expect(pages.count == 1, "Engineer \(index) spans pages \(pages)")
+            #expect(titlePages == pages, "Engineer \(index): title on \(titlePages), bullets on \(pages)")
         }
     }
 
@@ -233,5 +235,24 @@ struct SectionStyleRenderingTests {
         let page = try #require(pdf.page(at: 0))
         let title = try box("Fundamentals", in: pdf)
         #expect(page.annotations.contains { $0.url != nil && $0.bounds.contains(CGPoint(x: title.midX, y: title.midY)) })
+        // Title first: the check's room opens right after the title, before ", Microsoft".
+        var titleFirst = self.document(.mit, certifications: SectionStyle(layout: .oneLine))
+        let plain = try box("Microsoft", in: self.pdf(titleFirst))
+        titleFirst.sections[1].entries[0].proofURL = "https://learn.microsoft.com/cert"
+        let marked = try self.pdf(titleFirst)
+        // PDFKit reads the check's room as a space: "Azure AI Fundamentals , Microsoft".
+        #expect(flat(marked).contains("Azure AI Fundamentals , Microsoft"), "\(flat(marked))")
+        #expect(try box("Microsoft", in: marked).minX - plain.minX > titleFirst.format.fontSize * 0.9)
+    }
+
+    /// Employment type and work arrangement stay with the title when the order flips.
+    @Test func detailsStayWithTheTitle() throws {
+        var document = document(.mit, experience: SectionStyle(order: .titleFirst))
+        document.format.showsEmploymentType = true
+        document.sections[0].entries[0].employmentType = "Internship"
+        let pdf = try pdf(document)
+        #expect(flat(pdf).contains("iOS Engineer · Internship"), "\(flat(pdf))")
+        #expect(try sameLine("iOS Engineer", "Internship", in: pdf))
+        #expect(try !sameLine("Gojek", "Internship", in: pdf))
     }
 }
