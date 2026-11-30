@@ -151,11 +151,14 @@ nonisolated enum ResumeTemplates {
         format.headingSize = saved?.headingSize
     }
 
-    /// Runs `change` in its own context and saves it, so an open editor's unsaved edits stay unsaved.
-    static func write(in container: ModelContainer, _ change: (ModelContext) throws -> Void) throws {
-        let side = ModelContext(container)
+    /// Runs `change` in its own context and saves it, so `context`'s unsaved edits (an open
+    /// editor's) stay unsaved. Then fetches templates on `context`, which refreshes the instances
+    /// it and its `@Query`s hold.
+    static func write(refreshing context: ModelContext, _ change: (ModelContext) throws -> Void) throws {
+        let side = ModelContext(context.container)
         side.autosaveEnabled = false
         try change(side)
         try side.save()
+        _ = try? context.fetch(FetchDescriptor<ResumeTemplate>())
     }
 }

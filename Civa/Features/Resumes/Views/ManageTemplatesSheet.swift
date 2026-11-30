@@ -43,7 +43,7 @@ struct ManageTemplatesSheet: View {
         .sheet(item: $renaming) { template in
             TemplateNameSheet(title: "Rename Template", action: "Rename", name: template.name) { name in
                 let id = template.id
-                try ResumeTemplates.write(in: context.container) { side in
+                try ResumeTemplates.write(refreshing: context) { side in
                     let name = try ResumeTemplates.validatedName(name, excluding: id, in: side)
                     ResumeTemplates.template(id: id, in: side)?.name = name
                 }
@@ -100,7 +100,7 @@ struct ManageTemplatesSheet: View {
 
     private func write(_ change: (ModelContext) throws -> Void) {
         do {
-            try ResumeTemplates.write(in: context.container, change)
+            try ResumeTemplates.write(refreshing: context, change)
         } catch {
             storeError = error.localizedDescription
         }

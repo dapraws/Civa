@@ -257,7 +257,7 @@ struct ResumeFormatBar: View {
     /// Saved at once through its own context; linking the resume to it is a normal unsaved edit.
     private func saveTemplate(named name: String) throws {
         var id: UUID?
-        try ResumeTemplates.write(in: context.container) { side in
+        try ResumeTemplates.write(refreshing: context) { side in
             id = try ResumeTemplates.save(document, named: name, in: side).id
         }
         format.customTemplateID = id
@@ -266,7 +266,7 @@ struct ResumeFormatBar: View {
     private func updateTemplate(_ template: ResumeTemplate) {
         let id = template.id
         do {
-            try ResumeTemplates.write(in: context.container) { side in
+            try ResumeTemplates.write(refreshing: context) { side in
                 if let template = ResumeTemplates.template(id: id, in: side) { ResumeTemplates.update(template, from: document) }
             }
         } catch {

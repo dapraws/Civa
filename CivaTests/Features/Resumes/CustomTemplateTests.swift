@@ -217,6 +217,27 @@ struct CustomTemplateTests {
         #expect(ResumeTemplates.NameError.taken.localizedDescription == "Another template already has that name.")
     }
 
+    /// A side-context write saves at once, refreshes what the main context holds, and leaves the
+    /// main context's unsaved edits unsaved.
+    @Test func writeRefreshesHeldTemplatesAndKeepsEditsUnsaved() throws {
+        let container = try ModelContainer.civa(inMemory: true)
+        let context = container.mainContext
+        let held = try ResumeTemplates.save(.blank, named: "Compact", in: context)
+        try context.save()
+        let resume = Resume(title: "Unsaved", document: .blank)
+        context.insert(resume)
+
+        let id = held.id
+        try ResumeTemplates.write(refreshing: context) { side in
+            ResumeTemplates.template(id: id, in: side)?.name = "Roomy"
+            ResumeTemplates.setDefault(ResumeTemplates.template(id: id, in: side), in: side)
+        }
+        #expect(held.name == "Roomy")
+        #expect(held.isDefault)
+        #expect(context.hasChanges)
+        #expect(try ModelContext(container).fetch(FetchDescriptor<Resume>()).isEmpty)
+    }
+
     @Test func pickingABuiltInClearsTheLink() {
         var format = ResumeFormat()
         format.customTemplateID = UUID()
