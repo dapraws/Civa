@@ -33,6 +33,7 @@ struct CivaApp: App {
 
     init() {
         CivaFonts.register()
+        UserDefaults.standard.register(defaults: [JobPostingModelReader.settingKey: JobPostingModelReader.enabledByDefault])
         #if DEBUG
         if DataMode.current == .empty {
             // A new user has seen nothing yet.

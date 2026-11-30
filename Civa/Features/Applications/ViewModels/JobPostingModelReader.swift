@@ -12,15 +12,15 @@ import NaturalLanguage
 /// What the on-device model returns for a pasted job posting (spec 5.3).
 @Generable
 nonisolated struct JobPostingAnswer: Equatable {
-    @Guide(description: "The job title exactly as written in the text, or an empty string if it is not there.")
+    @Guide(description: "The full job title exactly as written in the text, not shortened, or an empty string if it is not there.")
     var position: String
-    @Guide(description: "The hiring company exactly as written in the text, or an empty string if it is not there.")
+    @Guide(description: "The hiring company's full name as written in the text rather than an abbreviation, or an empty string if it is not there.")
     var company: String
     @Guide(description: "The job location exactly as written in the text, or an empty string if it is not there.")
     var location: String
     @Guide(description: "The number of the first paragraph of the posting itself (the role, not site navigation).")
     var firstParagraph: Int
-    @Guide(description: "The number of the last paragraph of the posting itself (requirements or benefits, not footers, similar jobs or hiring steps).")
+    @Guide(description: "The number of the last paragraph of the posting itself: the end of its last section of responsibilities, requirements, skills or benefits, not footers, job alerts, similar jobs or hiring steps.")
     var lastParagraph: Int
 }
 
@@ -28,8 +28,10 @@ typealias JobPostingAsk = @Sendable ([String]) async throws -> JobPostingAnswer
 
 /// The pure layer around the model (spec 5.2 and 5.4): numbered paragraphs in, fields out.
 nonisolated enum JobPostingModelReader {
-    // ponytail: character estimate (about 2,400 tokens); measure with tokenCount on 26.4+ if answers get cut.
     static let settingKey = "ReadJobPostingsWithAppleIntelligence"
+    /// On because the model passed the 3-of-3 check in JobPostingModelQualityTests (spec 5.9, 2026-11-30).
+    static let enabledByDefault = true
+    // ponytail: character estimate (about 2,400 tokens); measure with tokenCount on 26.4+ if answers get cut.
     static let inputBudget = 9_000
 
     /// Non-empty lines without invisibles or navigation, from the start until the budget is reached.
@@ -55,9 +57,12 @@ nonisolated enum JobPostingModelReader {
         guard line.count <= 40 else { return false }
         return JobPostingReader.navPrefixes.contains { prefix in
             guard lower.hasPrefix(prefix) else { return false }
-            guard let next = lower.dropFirst(prefix.count).first else { return true }
+            let rest = lower.dropFirst(prefix.count)
+            guard let next = rest.first else { return true }
             // "Home Care Nurse" and "Menu Engineer" are titles; "Home | Jobs" and "Sign in to apply" are navigation.
-            return prefix.contains(" ") ? !next.isLetter : !next.isLetter && !next.isWhitespace
+            if prefix.contains(" ") { return !next.isLetter }
+            let after = rest.drop(while: \.isWhitespace).first
+            return !next.isLetter && (!next.isWhitespace || after == "|" || after == ":")
         }
     }
 
@@ -69,7 +74,9 @@ nonisolated enum JobPostingModelReader {
         /// The text's own slice for the value (its casing and spacing), within one paragraph.
         func kept(_ value: String) -> String {
             let words = value.withoutInvisibles.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: String($0)) }
-            guard !words.isEmpty, let pattern = try? NSRegularExpression(pattern: words.joined(separator: "\\s+"), options: .caseInsensitive) else { return "" }
+            // Whole words only: "Grab" is not in "Grabbing".
+            let whole = "(?<![\\p{L}\\p{N}])" + words.joined(separator: "\\s+") + "(?![\\p{L}\\p{N}])"
+            guard !words.isEmpty, let pattern = try? NSRegularExpression(pattern: whole, options: .caseInsensitive) else { return "" }
             for paragraph in paragraphs {
                 if let match = pattern.firstMatch(in: paragraph, range: NSRange(paragraph.startIndex..., in: paragraph)),
                    let range = Range(match.range, in: paragraph) {
@@ -101,17 +108,21 @@ nonisolated enum JobPostingModelReader {
     // MARK: - The model
 
     private static let instructions = """
-        The text is copied from a job page, in numbered paragraphs like "[3] text". Return the job title, \
-        the hiring company and the job location, copied exactly as written. Return an empty string for \
-        any of them that is not in the text. Also return the numbers of the first and the last paragraph \
-        of the posting itself: the role, responsibilities, requirements and benefits. Leave out site \
-        navigation, videos, employee quotes, hiring-process steps, similar jobs and footers.
+        The text is copied from a job page, in numbered paragraphs like "[3] text". Return the full job \
+        title, the hiring company and the job location, copied exactly as written. For the company, use \
+        the most complete name the text gives, such as a name rather than its initials. Return an empty \
+        string for any of them that is not in the text. Also return the numbers of the first and the last \
+        paragraph of the posting itself. The posting runs from its title through every section about the \
+        role, such as the summary, responsibilities, requirements, skills and benefits. These sections \
+        often have their own headings and long lists, and all of them belong to the posting. Its last \
+        paragraph is the end of the last such section, just before hiring-process steps, job alerts, \
+        similar jobs or the footer. Leave out site navigation, videos and employee quotes.
         """
 
     /// The real on-device call: one session per Fill, nothing leaves the Mac.
     static let modelAsk: JobPostingAsk = { paragraphs in
         let session = LanguageModelSession(model: .default, instructions: instructions)
-        let response = try await session.respond(to: prompt(for: paragraphs), generating: JobPostingAnswer.self, options: GenerationOptions(temperature: 0.2))
+        let response = try await session.respond(to: prompt(for: paragraphs), generating: JobPostingAnswer.self, options: GenerationOptions(samplingMode: .greedy))
         return response.content
     }
 
@@ -124,8 +135,11 @@ nonisolated enum JobPostingModelReader {
         }
     ) -> Bool {
         guard availability else { return false }
+        // Sentences tell the language; labels and place names ("Jakarta, Indonesia") can sway it alone.
+        // The opening is enough, and long pastes stay quick.
+        let prose = text.components(separatedBy: .newlines).filter { $0.count >= 40 }.joined(separator: "\n")
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
+        recognizer.processString(String((prose.isEmpty ? text : prose).prefix(2_000)))
         guard let dominant = recognizer.dominantLanguage, dominant != .undetermined else { return true }
         return supports(Locale.Language(identifier: dominant.rawValue))
     }
@@ -137,7 +151,8 @@ nonisolated enum JobPostingModelReader {
         do {
             let found = fields(from: try await ask(paragraphs), paragraphs: paragraphs)
             guard found.readWithModel else { return rules }
-            let hasHeading = html?.firstMatch(of: /(?is)<h1\b[^>]*>(.*?)<\/h1>/) != nil
+            // One <h1> is the job title; several mean the page also uses them for banners and sections.
+            let hasHeading = html?.matches(of: /(?i)<h1\b/).count == 1
             return merged(found, over: rules, headingPosition: hasHeading ? rules.position : nil)
         } catch is CancellationError {
             return JobPostingFields()

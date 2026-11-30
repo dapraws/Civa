@@ -74,6 +74,17 @@ struct JobPostingModelReaderTests {
         #expect(result == ["Home Care Nurse", "Menu Engineer"])
     }
 
+    @Test func navWordBeforeASeparatorIsNavigation() {
+        let result = JobPostingModelReader.paragraphs(from: "Home | Jobs\nHome : Careers\nMenu | Search\nHome Care Nurse")
+        #expect(result == ["Home Care Nurse"])
+    }
+
+    @Test func valuesMatchWholeWordsOnly() {
+        #expect(JobPostingModelReader.fields(from: answer("", "Grab"), paragraphs: ["Grabbing the future"]).company.isEmpty)
+        #expect(JobPostingModelReader.fields(from: answer("", "Grab"), paragraphs: ["© Grab 2026"]).company == "Grab")
+        #expect(JobPostingModelReader.fields(from: answer("Engineer (C++)"), paragraphs: ["Engineer (C++), Jakarta"]).position == "Engineer (C++)")
+    }
+
     @Test func matchedValueIsTheTextsOwnSlice() {
         let result = JobPostingModelReader.fields(from: answer("senior\nengineer"), paragraphs: ["Senior", "Engineer"])
         #expect(result.position.isEmpty)
@@ -117,6 +128,21 @@ struct JobPostingModelReaderTests {
         #expect(!JobPostingModelReader.isUsable(for: "Kami mencari insinyur perangkat lunak yang berpengalaman untuk bergabung dengan tim kami di Jakarta.", availability: true, supports: english))
         #expect(JobPostingModelReader.isUsable(for: "We are looking for an experienced software engineer to join our team in Jakarta.", availability: true, supports: english))
         #expect(!JobPostingModelReader.isUsable(for: "We are looking for an engineer.", availability: false, supports: english))
+        // Labels and place names don't decide it: the sentences do.
+        #expect(JobPostingModelReader.isUsable(for: "Sampoerna\nJakarta, Indonesia\nPenempatan Jakarta Selatan\nKategori Lainnya, Tipe Kontrak\nLowongan Magang\nWe are looking for an experienced software engineer to join our team.", availability: true, supports: english))
+        // Only the opening is read: an English posting with a long Indonesian tail is still English.
+        let tail = String(repeating: " Kami mencari insinyur perangkat lunak yang berpengalaman.", count: 200)
+        #expect(JobPostingModelReader.isUsable(for: String(repeating: "We are looking for an experienced software engineer. ", count: 40) + tail, availability: true, supports: english))
+    }
+
+    @Test func onlyASingleHeadingWins() async {
+        let rules = JobPostingFields(position: "Join us and grow")
+        let ask: JobPostingAsk = { _ in JobPostingAnswer(position: "DevSecOps Engineer", company: "", location: "", firstParagraph: 0, lastParagraph: 0) }
+        let text = "Join us and grow\nDevSecOps Engineer"
+        let one = await JobPostingModelReader.read(text: text, html: "<h1>Join us and grow</h1>", rules: rules, enabled: true, usable: true, ask: ask)
+        let two = await JobPostingModelReader.read(text: text, html: "<h1>Join us and grow</h1><H1 class=\"t\">DevSecOps Engineer</H1>", rules: rules, enabled: true, usable: true, ask: ask)
+        #expect(one.position == "Join us and grow")
+        #expect(two.position == "DevSecOps Engineer")
     }
 
     @Test func mergeFillsGapsAndHeadingWins() {

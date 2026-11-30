@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 06/11/26.
 //
 
+import FoundationModels
 import SwiftUI
 
 /// Privacy and integration settings (NFR-002).
@@ -12,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(Brandfetch.fetchesLogosKey) private var fetchesLogos = true
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @AppStorage(OviStore.isShownKey) private var showsOvi = true
+    @AppStorage(JobPostingModelReader.settingKey) private var readsJobPostings = JobPostingModelReader.enabledByDefault
     @Environment(OviEngine.self) private var ovi
     @State private var didResetOvi = false
     #if DEBUG
@@ -30,7 +32,7 @@ struct SettingsView: View {
 
     private var form: some View {
         Form {
-            Section(civa: "General") {
+            Section {
                 LabeledContent("Appearance") {
                     SegmentedTabs(Appearance.allCases, selection: $appearance, title: \.title)
                 }
@@ -44,6 +46,19 @@ struct SettingsView: View {
                     .civaButton(.textLink)
                     .disabled(didResetOvi)
                     .help("Ovi can show every tip again, including ones you closed or turned off")
+                }
+                if showsJobReading {
+                    Toggle("Use Apple Intelligence to read job postings", isOn: $readsJobPostings)
+                        .disabled(jobReadingReason != nil)
+                }
+            } header: {
+                SectionTitle("General")
+            } footer: {
+                if showsJobReading {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Reads pasted job text on this Mac. Civa never sends it anywhere.")
+                        if let reason = jobReadingReason { Text(reason) }
+                    }
                 }
             }
             UpdatesSection()
@@ -75,6 +90,22 @@ struct SettingsView: View {
             #endif
         }
         .civaForm()
+    }
+
+    /// Hidden on a Mac that can't run Apple Intelligence.
+    private var showsJobReading: Bool {
+        if case .unavailable(.deviceNotEligible) = SystemLanguageModel.default.availability { return false }
+        return true
+    }
+
+    /// Why reading job postings with Apple Intelligence is off for now; nil when it can be used.
+    private var jobReadingReason: String? {
+        switch SystemLanguageModel.default.availability {
+        case .available: nil
+        case .unavailable(.appleIntelligenceNotEnabled): String(localized: "Turn on Apple Intelligence in System Settings to use this.")
+        case .unavailable(.modelNotReady): String(localized: "Apple Intelligence is still getting ready.")
+        case .unavailable: String(localized: "Apple Intelligence isn't available right now.")
+        }
     }
 }
 
