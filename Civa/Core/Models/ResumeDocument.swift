@@ -415,7 +415,7 @@ nonisolated struct ResumeFormat: Codable, Hashable {
 }
 
 /// Left-aligned text, or justified for the summary and bullets.
-nonisolated enum TextAlignmentChoice: String, Codable {
+nonisolated enum TextAlignmentChoice: String, Codable, CaseIterable {
     case left, justified
 }
 

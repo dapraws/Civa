@@ -35,7 +35,7 @@ struct ResumeItemForm: View {
                 summaryField
             case .section(let id):
                 if let section = sectionBinding(id) {
-                    SectionFields(section: section, selection: $selection) {
+                    SectionFields(section: section, template: document.format.layout, selection: $selection) {
                         selection = .header
                         document.sections.removeAll { $0.id == id }
                     }
@@ -260,7 +260,9 @@ struct ResumeItemForm: View {
 /// A section: its entries to jump to, adding one, and removing the section.
 private struct SectionFields: View {
     @Binding var section: ResumeSection
+    let template: ResumeFormat.Template
     @Binding var selection: ResumeOutlineItem?
+    @State private var showsStyle = false
     let onRemove: () -> Void
 
     var body: some View {
@@ -289,6 +291,13 @@ private struct SectionFields: View {
             Text("Standard headings that applicant tracking systems recognize.")
         }
         Section {
+            if section.kind != .skills {
+                Button("Section Style…") { showsStyle = true }
+                    .accessibilityLabel("Section Style for \(section.title)")
+                    .popover(isPresented: $showsStyle, arrowEdge: .bottom) {
+                        SectionStylePopover(style: $section.style, kind: section.kind, template: template)
+                    }
+            }
             Button("Remove Section", role: .destructive, action: onRemove)
         }
     }
