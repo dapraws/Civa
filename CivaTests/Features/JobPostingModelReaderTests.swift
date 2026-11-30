@@ -46,6 +46,21 @@ struct JobPostingModelReaderTests {
         #expect(result.description == "Role text.\nTasks text.")
     }
 
+    @Test func descriptionStartsNoHigherThanTheTitle() {
+        let paragraphs = ["Join us", "Careers banner", "DevSecOps Engineer", "Own the pipeline.", "Footer"]
+        let result = JobPostingModelReader.fields(from: answer("devsecops engineer", "", "", 1, 4), paragraphs: paragraphs)
+        #expect(result.description == "DevSecOps Engineer\nOwn the pipeline.")
+        // A title only inside a sentence, or below the range, moves nothing.
+        let inSentence = JobPostingModelReader.fields(from: answer("Engineer", "", "", 1, 2), paragraphs: ["Intro", "We need an Engineer.", "Engineer"])
+        #expect(inSentence.description == "Intro\nWe need an Engineer.")
+    }
+
+    @Test func descriptionTakesTheWholeList() {
+        let paragraphs = ["Title", "Job scope:", "• Own it.", "Requirements:", "• 6 years.", "• A degree.", "How we hire", "Apply online"]
+        let result = JobPostingModelReader.fields(from: answer("", "", "", 1, 3), paragraphs: paragraphs)
+        #expect(result.description == "Title\nJob scope:\n• Own it.\nRequirements:\n• 6 years.\n• A degree.")
+    }
+
     @Test func invalidRangesGiveNoDescription() {
         let paragraphs = ["a", "b", "c"]
         for (first, last) in [(0, 1), (3, 2), (2, 99)] {

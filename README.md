@@ -40,7 +40,7 @@ xcodebuild test -project Civa.xcodeproj -scheme Civa -destination 'platform=macO
 
 ## Privacy
 
-Everything you enter stays on your Mac. When you paste job text, Civa can read it with Apple Intelligence on this Mac, never Apple's cloud model (you can turn this off in Settings). Civa connects to the internet only to look up company and school logos (sending just the name you type, and you can turn this off in Settings), to check for a new version about once a day (you can turn this off in Settings → Updates), to open a job link only when you paste one into an application, and, if you set it up, to talk to Claude Desktop on the same Mac.
+Everything you enter stays on your Mac. When you paste job text, Civa can read it with Apple Intelligence on this Mac, never Apple's cloud model (off unless you turn it on in Settings). Civa connects to the internet only to look up company and school logos (sending just the name you type, and you can turn this off in Settings), to check for a new version about once a day (you can turn this off in Settings → Updates), to open a job link only when you paste one into an application, and, if you set it up, to talk to Claude Desktop on the same Mac.
 
 ## License
 

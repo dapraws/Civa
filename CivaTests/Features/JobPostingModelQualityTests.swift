@@ -18,10 +18,10 @@ struct RealPosting: Sendable, CustomTestStringConvertible {
     /// A whole-match pattern: PMI's company may be written as Sampoerna or Philip Morris.
     let company: String
     let location: String
-    /// A sentence of the posting itself, which the description must keep.
-    let postingSentence: String
-    /// A sentence from the page around the posting, which the description must leave out.
-    let footerSentence: String
+    /// Sentences of the posting itself (role, tasks, requirements), which the description must keep.
+    let postingSentences: [String]
+    /// Lines from the page around the posting (menus, videos, team, steps, footer), which it must leave out.
+    let pageLines: [String]
 
     var testDescription: String { name }
 }
@@ -34,24 +34,28 @@ private actor AnswerBox {
 
 /// The real on-device model on three full job pages, through Fill's own path. Runs only where the model is
 /// available; its result decides `JobPostingModelReader.enabledByDefault` (the 3-of-3 bar in spec 5.9).
+/// Last result (2026-11-30): Grab keeps its video and team sections, PMI's company comes back as "PMI".
+/// Remove `.disabled` to measure again after tuning.
 @Suite(.serialized)
 struct JobPostingModelQualityTests {
     // The pmi paste is the user's real copy (links reduced to their text): the saved page builds the
     // posting in the browser, so its body has no posting to derive from, and there is no HTML flavor.
     static let postings = [
         RealPosting(name: "grab", hasHTML: true, position: "Senior TechOps & Release Automation Engineer", company: "Grab",
-                    location: "Jakarta, Indonesia", postingSentence: "Manage end-to-end DevHome operations",
-                    footerSentence: "Grab does not accept unsolicited resumes"),
+                    location: "Jakarta, Indonesia", postingSentences: ["Manage end-to-end DevHome operations"],
+                    pageLines: ["Grab does not accept unsolicited resumes", "Play video", "Meet the Engineering team"]),
         RealPosting(name: "pmi", hasHTML: false, position: "Sampoerna Internship Program - Data, Insights & Analytics Intern",
                     company: ".*(Sampoerna|Philip Morris).*", location: "Jakarta, Indonesia",
-                    postingSentence: "Support the collection, organization, and analysis of data",
-                    footerSentence: "Sign up to receive job alerts"),
+                    postingSentences: ["Support the collection, organization, and analysis of data"],
+                    pageLines: ["Sign up to receive job alerts", "Digital Interview"]),
         RealPosting(name: "traveloka", hasHTML: true, position: "DevSecOps Engineer", company: "Traveloka",
-                    location: "BSD City, Indonesia", postingSentence: "Own and drive the most complex, highest-impact SDLC security programs",
-                    footerSentence: "Be advised that Traveloka maintains a structured recruitment process"),
+                    location: "BSD City, Indonesia", postingSentences: ["Own and drive the most complex, highest-impact SDLC security programs",
+                                       "You have at least 6 years of relevant experience in DevSecOps"],
+                    pageLines: ["Be advised that Traveloka maintains a structured recruitment process",
+                                "Join Traveloka and channel your passion into a rewarding career"]),
     ]
 
-    @Test(.enabled(if: SystemLanguageModel.default.isAvailable), arguments: postings)
+    @Test(.enabled(if: SystemLanguageModel.default.isAvailable), .disabled("below the 3-of-3 bar; see TECHNICAL.md"), arguments: postings)
     func modelReadsRealPosting(_ posting: RealPosting) async throws {
         func load(_ ext: String) throws -> String {
             let url = try #require(Bundle(for: FixtureToken.self).url(forResource: "job-paste-\(posting.name)-full", withExtension: ext))
@@ -78,7 +82,11 @@ struct JobPostingModelQualityTests {
         #expect(fields.position == posting.position, "\(answer)")
         #expect(fields.company.wholeMatch(of: try Regex(posting.company)) != nil, "\(fields.company) — \(answer)")
         #expect(fields.location == posting.location, "\(answer)")
-        #expect(fields.description.contains(posting.postingSentence), "\(answer)")
-        #expect(!fields.description.contains(posting.footerSentence), "\(answer)")
+        for sentence in posting.postingSentences {
+            #expect(fields.description.contains(sentence), "\(answer)")
+        }
+        for line in posting.pageLines {
+            #expect(!fields.description.contains(line), "\(answer)")
+        }
     }
 }

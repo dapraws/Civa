@@ -162,7 +162,7 @@ struct HelpTopic: Identifiable {
             (String(localized: "Export PDF"), String(localized: "Export PDF saves the resume as a text-based PDF that applicant tracking systems can read. Before saving, Civa points out anything that may need attention, like a missing email or an entry without a title.")),
         ]),
         HelpTopic("applications", String(localized: "Applications and Documents"), "tray.full", [
-            (String(localized: "Applications"), String(localized: "Track the jobs you're interested in and where each one stands. Paste a job link or the posting and press Fill to fill in its details, then link the resume you sent. On a Mac with Apple Intelligence, Civa uses it to read pasted job text.")),
+            (String(localized: "Applications"), String(localized: "Track the jobs you're interested in and where each one stands. Paste a job link or the posting and press Fill to fill in its details, then link the resume you sent. On a Mac with Apple Intelligence, Civa can use it to read pasted job text; turn this on in Settings.")),
             (String(localized: "Documents"), String(localized: "Keep certificates, transcripts, and other files here once. Attach Document on any record or application picks from them, so you never look for the file again; From Finder adds a new one. One file can go on many records, and linking never changes the record.")),
         ]),
         HelpTopic("backup", String(localized: "Back Up and Restore"), "externaldrive", [
@@ -200,7 +200,7 @@ struct HelpTopic: Identifiable {
             (String(localized: "Stays on This Mac"), String(localized: "Your data is stored only on this Mac. Civa has no account and no server.")),
             (String(localized: "Logos"), String(localized: "When you type a company or school name, Civa looks up its logo online, sending only that name. Turn this off in Settings. Logos never appear on your resume.")),
             (String(localized: "Updates"), String(localized: "Civa checks for a new version about once a day. Turn this off in Settings → Updates.")),
-            (String(localized: "Apple Intelligence"), String(localized: "When you paste job text, Civa can use Apple Intelligence on this Mac to read it. Civa never uses Apple's cloud model, and you can turn this off in Settings.")),
+            (String(localized: "Apple Intelligence"), String(localized: "When you paste job text, Civa can use Apple Intelligence on this Mac to read it. Civa never uses Apple's cloud model, and you can turn this on or off in Settings.")),
             (String(localized: "Job Links"), String(localized: "When you paste a job link into an application, Civa opens that one page to read the job's details. Pasted text stays on this Mac, except a company name Civa fills in, which is used to look up its logo, as when you type it.")),
         ]),
     ]

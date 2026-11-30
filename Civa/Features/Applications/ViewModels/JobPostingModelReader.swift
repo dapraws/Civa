@@ -29,8 +29,8 @@ typealias JobPostingAsk = @Sendable ([String]) async throws -> JobPostingAnswer
 /// The pure layer around the model (spec 5.2 and 5.4): numbered paragraphs in, fields out.
 nonisolated enum JobPostingModelReader {
     static let settingKey = "ReadJobPostingsWithAppleIntelligence"
-    /// On because the model passed the 3-of-3 check in JobPostingModelQualityTests (spec 5.9, 2026-11-30).
-    static let enabledByDefault = true
+    /// Off: the model missed the 3-of-3 check in JobPostingModelQualityTests (spec 5.9, 2026-11-30).
+    static let enabledByDefault = false
     // ponytail: character estimate (about 2,400 tokens); measure with tokenCount on 26.4+ if answers get cut.
     static let inputBudget = 9_000
 
@@ -86,8 +86,19 @@ nonisolated enum JobPostingModelReader {
             return ""
         }
         var found = JobPostingFields(position: kept(answer.position), company: kept(answer.company), location: kept(answer.location))
-        let (first, last) = (answer.firstParagraph, answer.lastParagraph)
+        var (first, last) = (answer.firstParagraph, answer.lastParagraph)
+        // The posting doesn't start above its own title line: what's above it is the site's menus and banners.
+        if !found.position.isEmpty, let title = paragraphs.firstIndex(where: { $0.caseInsensitiveCompare(found.position) == .orderedSame }),
+           title + 1 > first, title + 1 <= last {
+            first = title + 1
+        }
         if first >= 1, first <= last, last <= paragraphs.count, !(paragraphs.count >= 6 && last - first < 1) {
+            // A posting doesn't end partway through a list: take the rest of it, and a heading's list right after it.
+            // ponytail: a "Similar jobs" heading with a bulleted list right after the range would be taken too.
+            func isItem(_ index: Int) -> Bool { index < paragraphs.count && paragraphs[index].first.map { "•◦*-–·".contains($0) } == true }
+            while last < paragraphs.count {
+                if isItem(last) { last += 1 } else if paragraphs[last].count <= 60, isItem(last + 1) { last += 2 } else { break }
+            }
             found.description = paragraphs[(first - 1)..<last].joined(separator: "\n")
         }
         found.readWithModel = !found.isEmpty
@@ -113,10 +124,13 @@ nonisolated enum JobPostingModelReader {
         the most complete name the text gives, such as a name rather than its initials. Return an empty \
         string for any of them that is not in the text. Also return the numbers of the first and the last \
         paragraph of the posting itself. The posting runs from its title through every section about the \
-        role, such as the summary, responsibilities, requirements, skills and benefits. These sections \
-        often have their own headings and long lists, and all of them belong to the posting. Its last \
-        paragraph is the end of the last such section, just before hiring-process steps, job alerts, \
-        similar jobs or the footer. Leave out site navigation, videos and employee quotes.
+        role, such as the summary, responsibilities, requirements or qualifications, skills and benefits. \
+        These sections often have their own headings and long lists, and all of them belong to the \
+        posting, including every item of the requirements and benefits lists. Its last paragraph is the \
+        last item of the last such section. After it, many pages have parts that are not the posting: \
+        hiring-process steps, a "what it's like to work here" or video section, apply, save and share \
+        buttons, an introduction to the team, employee quotes, job alerts, similar jobs and the footer. \
+        Stop before any of these. Leave out site navigation.
         """
 
     /// The real on-device call: one session per Fill, nothing leaves the Mac.
@@ -137,7 +151,8 @@ nonisolated enum JobPostingModelReader {
         guard availability else { return false }
         // Sentences tell the language; labels and place names ("Jakarta, Indonesia") can sway it alone.
         // The opening is enough, and long pastes stay quick.
-        let prose = text.components(separatedBy: .newlines).filter { $0.count >= 40 }.joined(separator: "\n")
+        let prose = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.count >= 40 }.joined(separator: "\n")
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String((prose.isEmpty ? text : prose).prefix(2_000)))
         guard let dominant = recognizer.dominantLanguage, dominant != .undetermined else { return true }
@@ -152,6 +167,7 @@ nonisolated enum JobPostingModelReader {
             let found = fields(from: try await ask(paragraphs), paragraphs: paragraphs)
             guard found.readWithModel else { return rules }
             // One <h1> is the job title; several mean the page also uses them for banners and sections.
+            // ponytail: counts "<h1" anywhere, including comments and scripts; strip those first if a page trips it.
             let hasHeading = html?.matches(of: /(?i)<h1\b/).count == 1
             return merged(found, over: rules, headingPosition: hasHeading ? rules.position : nil)
         } catch is CancellationError {
