@@ -1,0 +1,100 @@
+//
+//  SectionStyleTests.swift
+//  CivaTests
+//
+//  Created by Muhammad Darrel Prawira on 30/11/26.
+//
+
+import Foundation
+import Testing
+@testable import Civa
+
+struct SectionStyleTests {
+    private typealias Resolved = ResolvedSectionStyle
+
+    @Test func oldDocumentsDecodeUnchanged() throws {
+        let json = """
+        {"header":{"fullName":"A","headline":"","email":"","phone":"","location":"","links":[]},
+         "summary":"","sections":[{"id":"00000000-0000-0000-0000-000000000001","kind":"experience","entries":[]}],
+         "format":{"font":"Arial","fontSize":11,"margins":"normal","lineSpacing":1.15,"sectionSpacing":10,"accent":"black","paper":"a4","template":"harvard"}}
+        """
+        let document = try JSONDecoder().decode(ResumeDocument.self, from: Data(json.utf8))
+        #expect(document.sections[0].style == nil)
+        #expect(document.format.alignment == nil)
+        let output = String(decoding: try JSONEncoder().encode(document), as: UTF8.self)
+        for key in ["style", "alignment", "nameSize", "headingSize", "customTemplateID"] {
+            #expect(!output.contains("\"\(key)\""))
+        }
+    }
+
+    @Test func defaultsMatchToday() {
+        func r(_ kind: ResumeSection.Kind, _ template: ResumeFormat.Template, org: Bool = true) -> Resolved {
+            SectionStyleResolver.resolve(kind: kind, template: template, hasOrganization: org, style: nil)
+        }
+        // Classic: title first, everything on today's titleFirst look.
+        for kind in [ResumeSection.Kind.experience, .education, .projects, .certifications] {
+            let c = r(kind, .classic)
+            #expect(c.order == .titleFirst && c.title == .bold && c.organization == .italic && c.dates == .bold)
+            #expect(c.location == .italic && c.locationPlacement == .withOrganization && c.layout == .twoLines)
+            #expect(c.datesBelongToTitle)
+        }
+        // Projects and certifications stay title first on every template.
+        for template in ResumeFormat.Template.allCases {
+            #expect(r(.projects, template).order == .titleFirst)
+            #expect(r(.certifications, template).title == .bold)
+        }
+        // Organization first only when there is an organization.
+        #expect(r(.experience, .mit, org: false).order == .titleFirst)
+        let mit = r(.experience, .mit)
+        #expect(mit == Resolved(
+            order: .organizationFirst, title: .italic, organization: .bold, dates: .italic, location: .bold,
+            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true))
+        let tech = r(.organizational, .tech)
+        #expect(tech == Resolved(
+            order: .organizationFirst, title: .italic, organization: .bold, dates: .bold, location: .italic,
+            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: false))
+        let harvard = r(.experience, .harvard)
+        #expect(harvard == Resolved(
+            order: .organizationFirst, title: .bold, organization: .bold, dates: .regular, location: .regular,
+            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true))
+        #expect(r(.education, .harvard).title == .regular)
+        #expect(r(.education, .mit).title == .italic)
+    }
+
+    @Test func overridesWin() {
+        let plain = SectionStyleResolver.resolve(kind: .experience, template: .mit, hasOrganization: true, style: nil)
+        var style = SectionStyle()
+        style.dates = .bold
+        #expect(!style.isEmpty)
+        var expected = plain
+        expected.dates = .bold
+        #expect(SectionStyleResolver.resolve(kind: .experience, template: .mit, hasOrganization: true, style: style) == expected)
+        #expect(SectionStyle().isEmpty)
+    }
+
+    @Test func orderFlipKeepsOwnership() {
+        let titleFirst = SectionStyle(order: .titleFirst)
+        let mit = SectionStyleResolver.resolve(kind: .experience, template: .mit, hasOrganization: true, style: titleFirst)
+        let tech = SectionStyleResolver.resolve(kind: .experience, template: .tech, hasOrganization: true, style: titleFirst)
+        #expect(mit.order == .titleFirst && mit.datesBelongToTitle)
+        #expect(!tech.datesBelongToTitle)
+        #expect(mit.locationPlacement == .right)
+    }
+
+    @Test func defaultSizesMatchToday() {
+        var format = ResumeFormat()
+        format.apply(.harvard)
+        #expect(format.resolvedNameSize == 11)
+        #expect(format.resolvedHeadingSize == 11 * 1.05)
+        format.apply(.classic)
+        #expect(format.resolvedNameSize == 20)
+        #expect(format.resolvedHeadingSize == 11.0)
+        format.apply(.mit)
+        #expect(format.resolvedHeadingSize == 10.5)
+        format.apply(.tech)
+        #expect(abs(format.resolvedHeadingSize - 11.5) < 1e-9)
+        format.nameSize = 24
+        format.headingSize = 13
+        #expect(format.resolvedNameSize == 24 && format.resolvedHeadingSize == 13)
+    }
+}

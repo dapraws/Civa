@@ -490,18 +490,6 @@ extension ResumeFormat.Margins {
     }
 }
 
-private extension ResumeFormat.Template {
-    var nameScale: CGFloat {
-        switch self {
-        case .classic: 2
-        case .mit: 1.6
-        // Harvard's template sets the name at body size, bold, over a rule.
-        case .harvard: 1
-        case .tech: 2.2
-        }
-    }
-}
-
 private struct Style {
     let format: ResumeFormat
     let width: CGFloat

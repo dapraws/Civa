@@ -134,6 +134,8 @@ nonisolated struct ResumeSection: Codable, Hashable, Identifiable {
     var entries: [ResumeEntry] = []
     /// One of `kind.headingOptions`; nil is the default.
     var heading: String?
+    /// How this section's entries are laid out; nil follows the template.
+    var style: SectionStyle?
 
     /// The heading printed on the resume.
     var title: String { heading ?? kind.heading }
@@ -317,6 +319,14 @@ nonisolated struct ResumeFormat: Codable, Hashable {
     var entrySpacing: Double?
     /// Divider thickness in points. 0.5 when nil.
     var dividerWeight: Double?
+    /// `.left` when nil.
+    var alignment: TextAlignmentChoice?
+    /// Name size in points. nil follows the template (`fontSize` times its name scale).
+    var nameSize: Double?
+    /// Section heading size in points. nil follows the template.
+    var headingSize: Double?
+    /// A custom template this resume uses instead of the built-in `template`; nil uses the built-in.
+    var customTemplateID: UUID?
 
     var sideMargin: Margins { sideMargins ?? margins }
     var entryGap: Double { entrySpacing ?? 8 }
@@ -354,10 +364,33 @@ nonisolated struct ResumeFormat: Codable, Hashable {
         }
 
         var defaultDividers: Bool { self == .mit || self == .tech }
+
+        /// Times the body size.
+        var nameScale: CGFloat {
+            switch self {
+            case .classic: 2
+            case .mit: 1.6
+            // Harvard's template sets the name at body size, bold, over a rule.
+            case .harvard: 1
+            case .tech: 2.2
+            }
+        }
+
+        /// Times the body size.
+        var headingScale: CGFloat {
+            switch self {
+            case .classic: 1.1
+            case .mit: 1.0
+            case .harvard: 1.05
+            case .tech: 1.15
+            }
+        }
     }
 
     var layout: Template { template ?? .classic }
     var dividers: Bool { showsDividers ?? layout.defaultDividers }
+    var resolvedNameSize: Double { nameSize ?? fontSize * Double(layout.nameScale) }
+    var resolvedHeadingSize: Double { headingSize ?? fontSize * Double(layout.headingScale) }
 
     /// Switches template and takes its font and size; the user can change those after.
     mutating func apply(_ template: Template) {
@@ -377,6 +410,31 @@ nonisolated struct ResumeFormat: Codable, Hashable {
     static let sectionSpacings = 4.0...24.0
     static let entrySpacings = 0.0...12.0
     static let dividerWeights = [0.5, 1.0, 1.5]
+    static let nameSizes = 10.0...28.0
+    static let headingSizes = 10.0...16.0
+}
+
+/// Left-aligned text, or justified for the summary and bullets.
+nonisolated enum TextAlignmentChoice: String, Codable {
+    case left, justified
+}
+
+/// How one section's entries look. Every field is optional; nil follows the template.
+nonisolated struct SectionStyle: Codable, Hashable {
+    enum Order: String, Codable, CaseIterable { case titleFirst, organizationFirst }
+    enum Emphasis: String, Codable, CaseIterable { case bold, italic, regular }
+    enum LocationPlacement: String, Codable, CaseIterable { case right, withOrganization }
+    enum Layout: String, Codable, CaseIterable { case twoLines, oneLine }
+
+    var order: Order?
+    var title: Emphasis?
+    var organization: Emphasis?
+    var dates: Emphasis?
+    var location: Emphasis?
+    var locationPlacement: LocationPlacement?
+    var layout: Layout?
+
+    var isEmpty: Bool { self == SectionStyle() }
 }
 
 nonisolated extension YearMonth {
