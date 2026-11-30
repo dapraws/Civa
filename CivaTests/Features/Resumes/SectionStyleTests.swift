@@ -48,15 +48,15 @@ struct SectionStyleTests {
         let mit = r(.experience, .mit)
         #expect(mit == Resolved(
             order: .organizationFirst, title: .italic, organization: .bold, dates: .italic, location: .bold,
-            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true))
+            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true, locationBelongsToTitle: false))
         let tech = r(.organizational, .tech)
         #expect(tech == Resolved(
             order: .organizationFirst, title: .italic, organization: .bold, dates: .bold, location: .italic,
-            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: false))
+            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: false, locationBelongsToTitle: true))
         let harvard = r(.experience, .harvard)
         #expect(harvard == Resolved(
             order: .organizationFirst, title: .bold, organization: .bold, dates: .regular, location: .regular,
-            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true))
+            locationPlacement: .right, layout: .twoLines, datesBelongToTitle: true, locationBelongsToTitle: false))
         #expect(r(.education, .harvard).title == .regular)
         #expect(r(.education, .mit).title == .italic)
     }
@@ -78,6 +78,10 @@ struct SectionStyleTests {
         let tech = SectionStyleResolver.resolve(kind: .experience, template: .tech, hasOrganization: true, style: titleFirst)
         #expect(mit.order == .titleFirst && mit.datesBelongToTitle)
         #expect(!tech.datesBelongToTitle)
+        #expect(tech.locationBelongsToTitle && !mit.locationBelongsToTitle)
+        let techDefault = SectionStyleResolver.resolve(kind: .experience, template: .tech, hasOrganization: true, style: nil)
+        #expect(techDefault.locationBelongsToTitle)
+        #expect(!SectionStyleResolver.resolve(kind: .projects, template: .tech, hasOrganization: true, style: nil).locationBelongsToTitle)
         #expect(mit.locationPlacement == .right)
     }
 

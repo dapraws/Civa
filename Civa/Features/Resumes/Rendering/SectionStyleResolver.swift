@@ -18,8 +18,11 @@ nonisolated struct ResolvedSectionStyle: Equatable {
     var locationPlacement: SectionStyle.LocationPlacement
     var layout: SectionStyle.Layout
     /// Dates sit with the title (Classic, MIT, Harvard) or with the organization (Tech); this
-    /// stays put when the order flips. Location belongs to the organization everywhere.
+    /// stays put when the order flips. Location belongs to the organization, except Tech's organization-first sections.
     var datesBelongToTitle: Bool
+    /// True only for Tech's organization-first sections, where today's output prints location on
+    /// the title line. Like dates, it stays with its element when the order flips.
+    var locationBelongsToTitle: Bool
 }
 
 nonisolated enum SectionStyleResolver {
@@ -34,7 +37,8 @@ nonisolated enum SectionStyleResolver {
         var resolved = ResolvedSectionStyle(
             order: order, title: .bold, organization: .italic, dates: .bold, location: .italic,
             locationPlacement: defaultOrder == .organizationFirst ? .right : .withOrganization,
-            layout: .twoLines, datesBelongToTitle: template != .tech
+            layout: .twoLines, datesBelongToTitle: template != .tech,
+            locationBelongsToTitle: template == .tech && defaultOrder == .organizationFirst
         )
         if order == .organizationFirst {
             resolved.organization = .bold
