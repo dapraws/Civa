@@ -79,12 +79,24 @@ nonisolated enum ResumeTemplates {
         var format = document.format
         format.customTemplateID = nil
         template.format = format
+        template.sectionStyles = sectionStyles(of: document)
+        template.updatedAt = .now
+    }
+
+    /// Each kind's style, from the document's first section of that kind.
+    static func sectionStyles(of document: ResumeDocument) -> [ResumeSection.Kind: SectionStyle] {
         var styles: [ResumeSection.Kind: SectionStyle] = [:]
         for kind in ResumeSection.Kind.allCases {
             if let style = document.sections.first(where: { $0.kind == kind })?.style { styles[kind] = style }
         }
-        template.sectionStyles = styles
-        template.updatedAt = .now
+        return styles
+    }
+
+    /// Gives each section the style for its kind; kinds without one get the built-in base.
+    static func setSectionStyles(_ styles: [ResumeSection.Kind: SectionStyle], on document: inout ResumeDocument) {
+        for index in document.sections.indices {
+            document.sections[index].style = styles[document.sections[index].kind]
+        }
     }
 
     /// The template's format (linked to it) and each section's style for its kind; content,
@@ -93,10 +105,7 @@ nonisolated enum ResumeTemplates {
         var format = template.format
         format.customTemplateID = template.id
         document.format = format
-        let styles = template.sectionStyles
-        for index in document.sections.indices {
-            document.sections[index].style = styles[document.sections[index].kind]
-        }
+        setSectionStyles(template.sectionStyles, on: &document)
     }
 
     static func defaultTemplate(in context: ModelContext) -> ResumeTemplate? {

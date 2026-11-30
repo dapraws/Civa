@@ -127,6 +127,28 @@ struct ClaudeWriteToolsTests {
         #expect(draft.document.sections.first?.style == SectionStyle(layout: .oneLine))
     }
 
+    /// No default template: the draft takes the Master's whole look, so its template link stays
+    /// honest and "Update from This Resume" doesn't wipe the template's section styles.
+    @Test func draftWithoutDefaultTakesTheMastersSectionStyles() throws {
+        permissions.suggest = [.resumes]
+        permissions.read = [.experience]
+        let context = container.mainContext
+        let template = try ResumeTemplates.save(resume.document, named: "Compact", in: context)
+        var look = resume.document
+        look.format.apply(.tech)
+        look.format.customTemplateID = template.id
+        look.sections[0].style = SectionStyle(layout: .oneLine)
+        resume.document = look
+        try context.save()
+
+        let records = #"[{"record_id":"\#(gojek.id)"}]"#
+        #expect(call("create_resume_draft", ["title": "Grab Draft", "records": records, "note": "For Grab"]).ok)
+        let draft = try #require(try fetch(Resume.self).first { $0.title == "Grab Draft" })
+        #expect(draft.document.format == look.format)
+        #expect(draft.document.format.customTemplateID == template.id)
+        #expect(draft.document.sections.first { $0.kind == .experience }?.style == SectionStyle(layout: .oneLine))
+    }
+
     @Test func importRecordsGoToReview() throws {
         permissions.suggest = [.experience]
         let records = #"[{"category":"experience","title":"Software Engineer","subtitle":"Pertamina","start":"2024-03","current":true,"bullets":["Built a portal"]},{"category":"spaceship","title":"x"}]"#

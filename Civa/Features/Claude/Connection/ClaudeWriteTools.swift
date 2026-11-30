@@ -378,7 +378,11 @@ enum ClaudeWriteTools {
         let entryIDs = order.compactMap { id in document.sections.flatMap(\.entries).first { $0.sourceID == id }?.id }
         ClaudeDecisions.reorder(&document, sections: decode([String].self, arguments["section_order"]), entries: entryIDs)
         let master = (try? context.fetch(FetchDescriptor<Resume>(predicate: #Predicate { $0.isMaster })))?.first
-        if template == nil, let master { document.format = master.document.format }
+        // No default template: the Master's whole look, its section styles and template link included.
+        if template == nil, let master {
+            document.format = master.document.format
+            ResumeTemplates.setSectionStyles(ResumeTemplates.sectionStyles(of: master.document), on: &document)
+        }
 
         let applicationID = arguments["application_id"].flatMap(UUID.init(uuidString:))
         let application = applicationID.flatMap { id in try? context.fetch(FetchDescriptor<JobApplication>(predicate: #Predicate { $0.id == id })).first }
