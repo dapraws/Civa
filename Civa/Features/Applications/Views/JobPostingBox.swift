@@ -24,15 +24,32 @@ final class JobPostingFiller {
         task?.cancel()
         task = Task {
             let html = try? await JobPostingFetcher.page(at: url)
+            var fields = html.map(JobPostingReader.fields(fromPage:)) ?? JobPostingFields()
+            if let html, fields.isEmpty || fields.fromTitleOnly {
+                fields = await Self.read(text: JobPostingReader.plainText(fromHTML: html), html: nil, rules: fields)
+            }
             guard !Task.isCancelled else { return }
             isWorking = false
-            apply(html.map(JobPostingReader.fields(fromPage:)) ?? JobPostingFields(), to: editor, hasBox: hasBox)
+            apply(fields, to: editor, hasBox: hasBox)
         }
     }
 
     /// Guesses from pasted text; `html` is the web flavor of the same paste, when it had one.
     func fill(text: String, html: String?, into editor: RecordEditor<JobApplication>) {
-        apply(JobPostingReader.fields(fromPaste: text, html: html), to: editor, hasBox: true)
+        message = nil
+        isWorking = true
+        task?.cancel()
+        task = Task {
+            let fields = await Self.read(text: text, html: html, rules: JobPostingReader.fields(fromPaste: text, html: html))
+            guard !Task.isCancelled else { return }
+            isWorking = false
+            apply(fields, to: editor, hasBox: true)
+        }
+    }
+
+    private static func read(text: String, html: String?, rules: JobPostingFields) async -> JobPostingFields {
+        let enabled = UserDefaults.standard.bool(forKey: JobPostingModelReader.settingKey)
+        return await JobPostingModelReader.read(text: text, html: html, rules: rules, enabled: enabled, usable: enabled && JobPostingModelReader.isUsable(for: text))
     }
 
     func cancel() {

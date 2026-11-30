@@ -416,6 +416,11 @@ nonisolated enum JobPostingFill {
         let formatter = ListFormatter()
         formatter.locale = locale
         let list = formatter.string(from: filled) ?? filled.joined(separator: ", ")
+        if fields.readWithModel {
+            return hasBox
+                ? String(localized: "Filled \(list) with Apple Intelligence. Check them before saving.")
+                : String(localized: "Filled \(list) with Apple Intelligence.")
+        }
         guard fields.fromTitleOnly else { return String(localized: "Filled \(list). Check them before saving.") }
         return hasBox
             ? String(localized: "Filled \(list) from the page title. Paste the posting here to add the description.")

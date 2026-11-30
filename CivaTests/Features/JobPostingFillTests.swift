@@ -63,6 +63,15 @@ struct JobPostingFillTests {
         #expect(JobPostingFill.message(filled: ["Position"], fields: all, hasBox: false) == "Filled Position. Check them before saving.")
     }
 
+    @Test func messageNamesAppleIntelligence() {
+        let model = JobPostingFields(position: "P", company: "C", readWithModel: true)
+        let gb = Locale(identifier: "en_GB")
+        #expect(JobPostingFill.message(filled: ["Position", "Company"], fields: model, locale: gb)
+                == "Filled Position and Company with Apple Intelligence. Check them before saving.")
+        #expect(JobPostingFill.message(filled: ["Position", "Company"], fields: model, hasBox: false, locale: gb)
+                == "Filled Position and Company with Apple Intelligence.")
+    }
+
     @Test func fetcherRefusesNonPages() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FetchStub.self]

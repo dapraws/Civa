@@ -5,8 +5,15 @@
 //  Created by Muhammad Darrel Prawira on 30/11/26.
 //
 
+import Foundation
+import FoundationModels
 import Testing
 @testable import Civa
+
+private actor Counter {
+    var count = 0
+    func bump() { count += 1 }
+}
 
 struct JobPostingModelReaderTests {
     private func answer(_ position: String = "", _ company: String = "", _ location: String = "", _ first: Int = 0, _ last: Int = 0) -> JobPostingAnswer {
@@ -51,8 +58,65 @@ struct JobPostingModelReaderTests {
     @Test func valuesNotInTheTextAreDropped() {
         let result = JobPostingModelReader.fields(from: answer(" senior  engineer ", "Gojek"), paragraphs: ["Grab", "Senior Engineer"])
         #expect(result.company.isEmpty)
-        #expect(result.position == "senior  engineer")
+        #expect(result.position == "Senior Engineer")
         #expect(result.readWithModel)
+    }
+
+    @Test func longFirstLineIsTruncatedNotLost() {
+        let result = JobPostingModelReader.paragraphs(from: String(repeating: "word ", count: 5_000))
+        #expect(result.count == 1)
+        #expect(result[0].count <= JobPostingModelReader.inputBudget)
+        #expect(result[0].count > 1_000)
+    }
+
+    @Test func titlesStartingWithNavWordsSurvive() {
+        let result = JobPostingModelReader.paragraphs(from: "Home Care Nurse\nMenu Engineer\nHome\nMenu: Food\nSign in")
+        #expect(result == ["Home Care Nurse", "Menu Engineer"])
+    }
+
+    @Test func matchedValueIsTheTextsOwnSlice() {
+        let result = JobPostingModelReader.fields(from: answer("senior\nengineer"), paragraphs: ["Senior", "Engineer"])
+        #expect(result.position.isEmpty)
+        let ok = JobPostingModelReader.fields(from: answer("", "grab holdings"), paragraphs: ["At GRAB   Holdings, we"])
+        #expect(ok.company == "GRAB   Holdings")
+    }
+
+    @Test func disabledOrUnusableUsesRules() async {
+        let rules = JobPostingFields(position: "Rules")
+        let calls = Counter()
+        let ask: JobPostingAsk = { _ in await calls.bump(); return JobPostingAnswer(position: "X", company: "", location: "", firstParagraph: 0, lastParagraph: 0) }
+        let off = await JobPostingModelReader.read(text: "Role", html: nil, rules: rules, enabled: false, usable: true, ask: ask)
+        let unusable = await JobPostingModelReader.read(text: "Role", html: nil, rules: rules, enabled: true, usable: false, ask: ask)
+        #expect(off == rules)
+        #expect(unusable == rules)
+        #expect(await calls.count == 0)
+    }
+
+    @Test func thrownErrorUsesRules() async {
+        struct Boom: Error {}
+        let rules = JobPostingFields(position: "Rules")
+        let result = await JobPostingModelReader.read(text: "Role", html: nil, rules: rules, enabled: true, usable: true) { _ in throw Boom() }
+        #expect(result == rules)
+        let cancelled = await JobPostingModelReader.read(text: "Role", html: nil, rules: rules, enabled: true, usable: true) { _ in throw CancellationError() }
+        #expect(cancelled.isEmpty)
+    }
+
+    @Test func answerIsMergedOverRules() async {
+        let rules = JobPostingFields(position: "Rules", company: "Old", location: "Jakarta")
+        let result = await JobPostingModelReader.read(text: "Engineer at Grab\nJakarta", html: nil, rules: rules, enabled: true, usable: true) { _ in
+            JobPostingAnswer(position: "", company: "Grab", location: "", firstParagraph: 0, lastParagraph: 0)
+        }
+        #expect(result.company == "Grab")
+        #expect(result.location == "Jakarta")
+        #expect(result.position == "Rules")
+        #expect(result.readWithModel)
+    }
+
+    @Test func unsupportedLanguageUsesRules() {
+        let english: (Locale.Language) -> Bool = { $0.languageCode?.identifier == "en" }
+        #expect(!JobPostingModelReader.isUsable(for: "Kami mencari insinyur perangkat lunak yang berpengalaman untuk bergabung dengan tim kami di Jakarta.", availability: true, supports: english))
+        #expect(JobPostingModelReader.isUsable(for: "We are looking for an experienced software engineer to join our team in Jakarta.", availability: true, supports: english))
+        #expect(!JobPostingModelReader.isUsable(for: "We are looking for an engineer.", availability: false, supports: english))
     }
 
     @Test func mergeFillsGapsAndHeadingWins() {
