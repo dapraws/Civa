@@ -325,7 +325,8 @@ nonisolated struct ResumeFormat: Codable, Hashable {
     var nameSize: Double?
     /// Section heading size in points. nil follows the template.
     var headingSize: Double?
-    /// A custom template this resume uses instead of the built-in `template`; nil uses the built-in.
+    /// The custom template this resume started from (`ResumeTemplate`); nil uses the built-in.
+    /// Set by saving or applying one, cleared by picking another template.
     var customTemplateID: UUID?
 
     var sideMargin: Margins { sideMargins ?? margins }
@@ -392,9 +393,11 @@ nonisolated struct ResumeFormat: Codable, Hashable {
     var resolvedNameSize: Double { nameSize ?? fontSize * Double(layout.nameScale) }
     var resolvedHeadingSize: Double { headingSize ?? fontSize * Double(layout.headingScale) }
 
-    /// Switches template and takes its font and size; the user can change those after.
+    /// Switches template and takes its font and size; the user can change those after. A
+    /// built-in template replaces any custom one the resume started from.
     mutating func apply(_ template: Template) {
         self.template = template
+        customTemplateID = nil
         font = template.defaultFont
         fontSize = template.defaultFontSize
         showsDividers = nil

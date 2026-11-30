@@ -107,6 +107,26 @@ struct ClaudeWriteToolsTests {
         #expect(try fetch(ClaudeProposal.self).first?.kind == .resumeDraft)
     }
 
+    /// Spec §5.7: the workspace's default template wins over the Master's look; Claude never sees templates.
+    @Test func draftStartsWithTheDefaultTemplate() throws {
+        permissions.suggest = [.resumes]
+        permissions.read = [.experience]
+        let context = container.mainContext
+        var look = ResumeDocument.blank
+        look.format.apply(.tech)
+        look.sections[0].style = SectionStyle(layout: .oneLine)
+        let template = try ResumeTemplates.save(look, named: "Compact", in: context)
+        ResumeTemplates.setDefault(template, in: context)
+        try context.save()
+
+        let records = #"[{"record_id":"\#(gojek.id)"}]"#
+        #expect(call("create_resume_draft", ["title": "Grab Draft", "records": records, "note": "For Grab"]).ok)
+        let draft = try #require(try fetch(Resume.self).first { $0.title == "Grab Draft" })
+        #expect(draft.document.format.layout == .tech)
+        #expect(draft.document.format.customTemplateID == template.id)
+        #expect(draft.document.sections.first?.style == SectionStyle(layout: .oneLine))
+    }
+
     @Test func importRecordsGoToReview() throws {
         permissions.suggest = [.experience]
         let records = #"[{"category":"experience","title":"Software Engineer","subtitle":"Pertamina","start":"2024-03","current":true,"bullets":["Built a portal"]},{"category":"spaceship","title":"x"}]"#

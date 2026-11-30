@@ -106,7 +106,7 @@ struct ResumeOutlineView: View {
         }
         .popover(isPresented: Binding(get: { styleSectionID == section.id }, set: { if !$0 { styleSectionID = nil } }), arrowEdge: .trailing) {
             if let index = document.sections.firstIndex(where: { $0.id == section.id }) {
-                SectionStylePopover(style: $document.sections[index].style, kind: section.kind, template: document.format.layout)
+                SectionStylePopover(style: $document.sections[index].style, kind: section.kind, format: document.format)
             }
         }
         .contextMenu {

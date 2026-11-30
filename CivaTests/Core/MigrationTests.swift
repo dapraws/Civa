@@ -44,6 +44,8 @@ struct MigrationTests {
         expected["JobApplication", default: 0] += 1
         expected["SupportingDocument", default: 0] += 1
         #expect(try counts(in: context) == expected)
+        // Custom templates are new in 2.0.0: a 1.2.0 store has none.
+        #expect(try count(ResumeTemplate.self, in: context) == 0)
         #expect(try skillsByExperience(in: context) == skillsByExperience(in: sample))
         #expect(try skillsByExperience(in: context).values.contains { !$0.isEmpty })
 

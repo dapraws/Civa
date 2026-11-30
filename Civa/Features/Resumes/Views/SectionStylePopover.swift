@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 30/11/26.
 //
 
+import SwiftData
 import SwiftUI
 
 /// The words a section's own entries use for the two lines the style controls.
@@ -26,12 +27,14 @@ nonisolated enum SectionStyleLabels {
 struct SectionStylePopover: View {
     @Binding var style: SectionStyle?
     let kind: ResumeSection.Kind
-    let template: ResumeFormat.Template
+    /// The resume's format: its built-in template, and the custom template it started from.
+    let format: ResumeFormat
+    @Query private var templates: [ResumeTemplate]
 
     private var labels: (title: String, organization: String) { SectionStyleLabels.labels(for: kind) }
 
     private var resolved: ResolvedSectionStyle {
-        SectionStyleResolver.resolve(kind: kind, template: template, hasOrganization: true, style: style)
+        SectionStyleResolver.resolve(kind: kind, template: format.layout, hasOrganization: true, style: style)
     }
 
     var body: some View {
@@ -56,16 +59,19 @@ struct SectionStylePopover: View {
             }
             Button("Reset to Template", action: resetStyle)
                 .civaButton(.secondary, size: .small)
-                .disabled(style == nil)
+                .disabled(style == resetTarget)
         }
         .padding(Space.l)
         .frame(width: 300)
     }
 
-    /// Back to the template's look.
+    /// The linked custom template's style for this kind; the built-in base when there's none.
+    private var resetTarget: SectionStyle? {
+        ResumeTemplates.resetStyle(for: kind, linkedTo: ResumeTemplates.linked(format, among: templates))
+    }
+
     private func resetStyle() {
-        // B4: a resume linked to a custom template returns to that template's style for this kind.
-        style = nil
+        style = resetTarget
     }
 
     @ViewBuilder private var emphasisItems: some View {
@@ -137,7 +143,8 @@ private struct SectionStylePreview: View {
     @State private var style: SectionStyle?
 
     var body: some View {
-        SectionStylePopover(style: $style, kind: kind, template: .mit)
+        SectionStylePopover(style: $style, kind: kind, format: { var format = ResumeFormat(); format.apply(.mit); return format }())
+            .modelContainer(.preview)
     }
 }
 

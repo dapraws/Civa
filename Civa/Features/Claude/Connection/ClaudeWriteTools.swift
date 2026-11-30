@@ -352,10 +352,12 @@ enum ClaudeWriteTools {
             : allSkills.filter { names.contains($0.name.lowercased()) }
         let person = (try? context.fetch(FetchDescriptor<PersonalInfo>()))?.first
 
+        // The user's default template, when set, gives the look; Claude can't read or pick templates.
+        let template = ResumeTemplates.defaultTemplate(in: context)
         var document = ResumeBuilder.document(from: .init(
             personalInfo: person, experiences: experiences, education: education, projects: projects,
             achievements: achievements, certifications: certifications, skills: skills
-        ))
+        ), template: template)
         let bullets = Dictionary(inputs.compactMap { input in
             UUID(uuidString: input.recordID).flatMap { id in input.bullets.map { (id, $0.filter { !$0.isBlank }) } }
         }, uniquingKeysWith: { first, _ in first })
@@ -376,7 +378,7 @@ enum ClaudeWriteTools {
         let entryIDs = order.compactMap { id in document.sections.flatMap(\.entries).first { $0.sourceID == id }?.id }
         ClaudeDecisions.reorder(&document, sections: decode([String].self, arguments["section_order"]), entries: entryIDs)
         let master = (try? context.fetch(FetchDescriptor<Resume>(predicate: #Predicate { $0.isMaster })))?.first
-        if let master { document.format = master.document.format }
+        if template == nil, let master { document.format = master.document.format }
 
         let applicationID = arguments["application_id"].flatMap(UUID.init(uuidString:))
         let application = applicationID.flatMap { id in try? context.fetch(FetchDescriptor<JobApplication>(predicate: #Predicate { $0.id == id })).first }

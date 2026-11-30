@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 06/11/26.
 //
 
+import SwiftData
 import SwiftUI
 import TipKit
 
@@ -13,17 +14,39 @@ import TipKit
 /// narrow the groups wrap onto a second row. Hovering a spacing control shows its distance on
 /// the preview. Options are limited so the resume stays single-column and ATS-friendly (FR-036).
 struct ResumeFormatBar: View {
+    /// The whole resume: custom templates set section styles as well as the format.
+    @Binding var document: ResumeDocument
     @Binding var format: ResumeFormat
     let pageCount: Int
     /// Keeps every distance guide on.
     @Binding var showsGuides: Bool
     /// The pointer entered (true) or left (false) a spacing control.
-    var onHoverGuide: (ResumeRenderer.Guide, Bool) -> Void = { _, _ in }
+    var onHoverGuide: (ResumeRenderer.Guide, Bool) -> Void
+    @Environment(\.modelContext) private var context
+    @Query(sort: \ResumeTemplate.name) private var templates: [ResumeTemplate]
+    @State private var isSavingTemplate = false
+    @State private var updatingTemplate: ResumeTemplate?
+    @State private var isManagingTemplates = false
+    @State private var storeError: String?
     /// The ribbon tip first, then Proof Check, one at a time.
     @State private var tips = TipGroup(.ordered) {
         CivaTip.ribbon
         CivaTip.proof
     }
+
+    init(
+        document: Binding<ResumeDocument>, pageCount: Int, showsGuides: Binding<Bool>,
+        onHoverGuide: @escaping (ResumeRenderer.Guide, Bool) -> Void = { _, _ in }
+    ) {
+        _document = document
+        _format = document.format
+        self.pageCount = pageCount
+        _showsGuides = showsGuides
+        self.onHoverGuide = onHoverGuide
+    }
+
+    /// The custom template this resume started from, while it still exists.
+    private var linkedTemplate: ResumeTemplate? { ResumeTemplates.linked(format, among: templates) }
 
     /// The tip, while it's the group's turn.
     private func currentTip(_ tip: CivaTip) -> CivaTip? {
@@ -34,9 +57,7 @@ struct ResumeFormatBar: View {
         HStack(alignment: .top, spacing: 0) {
             FlowLayout(spacing: 0, rowSpacing: 4) {
                 RibbonGroup("Template") {
-                    RibbonPicker("Template", selection: Binding(get: { format.layout }, set: { format.apply($0) }), value: format.layout.title) {
-                        ForEach(ResumeFormat.Template.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
+                    templateMenu
                     .help("Template: sets the layout, and a font you can still change")
                     .popoverTip(currentTip(CivaTip.ribbon), arrowEdge: .top)
                 }
@@ -65,12 +86,9 @@ struct ResumeFormatBar: View {
                         }
                     }
                     .help("Size of section headings")
-                    Button("Reset Sizes") {
-                        format.nameSize = nil
-                        format.headingSize = nil
-                    }
+                    Button("Reset Sizes") { ResumeTemplates.resetSizes(&format, linkedTo: linkedTemplate) }
                     .civaButton(.secondary, size: .small)
-                    .disabled(format.nameSize == nil && format.headingSize == nil)
+                    .disabled({ var reset = format; ResumeTemplates.resetSizes(&reset, linkedTo: linkedTemplate); return reset == format }())
                     .help("Name and heading sizes follow the template again")
                     CivaMenuPicker("Color", selection: $format.accent, value: Text(format.accent.title)) {
                         ForEach(ResumeFormat.Accent.allCases, id: \.self) { accent in
@@ -172,6 +190,88 @@ struct ResumeFormatBar: View {
         .controlSize(.small)
         .padding(.vertical, 6)
         .background(Color.canvas)
+        .sheet(isPresented: $isSavingTemplate) {
+            TemplateNameSheet(title: "Save as Template", action: "Save", onSave: saveTemplate)
+        }
+        .sheet(isPresented: $isManagingTemplates) {
+            ManageTemplatesSheet()
+        }
+        .confirmationDialog(
+            "Update “\(updatingTemplate?.name ?? "")” from This Resume?",
+            isPresented: Binding(get: { updatingTemplate != nil }, set: { if !$0 { updatingTemplate = nil } })
+        ) {
+            Button("Update") { if let updatingTemplate { updateTemplate(updatingTemplate) } }
+        } message: {
+            Text("The template takes this resume's look. Resumes already using it don't change.")
+        }
+        .alert(
+            "Civa Couldn't Save the Template",
+            isPresented: Binding(get: { storeError != nil }, set: { if !$0 { storeError = nil } })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(storeError ?? "")
+        }
+    }
+
+    /// Built-in templates, then the user's own, then saving and managing them (spec §5.7).
+    private var templateMenu: some View {
+        let linked = linkedTemplate
+        let name = linked?.name ?? format.layout.title
+        return Menu {
+            Picker("Template", selection: Binding(get: { linked.map { TemplateChoice.custom($0.id) } ?? .builtIn(format.layout) }, set: choose)) {
+                ForEach(ResumeFormat.Template.allCases, id: \.self) { Text($0.title).tag(TemplateChoice.builtIn($0)) }
+                if !templates.isEmpty {
+                    Section {
+                        ForEach(templates) { Text($0.name).tag(TemplateChoice.custom($0.id)) }
+                    }
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
+            Button("Save as Template…") { isSavingTemplate = true }
+            if let linked {
+                Button("Update “\(linked.name)” from This Resume") { updatingTemplate = linked }
+            }
+            Button("Manage Templates…") { isManagingTemplates = true }
+        } label: {
+            MenuFieldLabel { Text(name) }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .civaButton(.secondary)
+        .fixedSize()
+        .accessibilityLabel("Template")
+        .accessibilityValue(Text(name))
+    }
+
+    private func choose(_ choice: TemplateChoice) {
+        switch choice {
+        case .builtIn(let template): format.apply(template)
+        case .custom(let id):
+            if let template = templates.first(where: { $0.id == id }) { ResumeTemplates.apply(template, to: &document) }
+        }
+    }
+
+    /// Saved at once through its own context; linking the resume to it is a normal unsaved edit.
+    private func saveTemplate(named name: String) throws {
+        var id: UUID?
+        try ResumeTemplates.write(in: context.container) { side in
+            id = try ResumeTemplates.save(document, named: name, in: side).id
+        }
+        format.customTemplateID = id
+    }
+
+    private func updateTemplate(_ template: ResumeTemplate) {
+        let id = template.id
+        do {
+            try ResumeTemplates.write(in: context.container) { side in
+                if let template = ResumeTemplates.template(id: id, in: side) { ResumeTemplates.update(template, from: document) }
+            }
+        } catch {
+            storeError = error.localizedDescription
+        }
     }
 
     private var marginsTitle: String {
@@ -431,10 +531,17 @@ extension ResumeFormat.Accent {
 }
 
 #Preview {
-    @Previewable @State var format = ResumeFormat()
+    @Previewable @State var document = ResumeDocument.blank
     @Previewable @State var showsGuides = false
-    ResumeFormatBar(format: $format, pageCount: 1, showsGuides: $showsGuides)
+    ResumeFormatBar(document: $document, pageCount: 1, showsGuides: $showsGuides)
         .frame(width: 1000)
+        .modelContainer(.preview)
+}
+
+/// A built-in template or one of the user's own, by id.
+private enum TemplateChoice: Hashable {
+    case builtIn(ResumeFormat.Template)
+    case custom(UUID)
 }
 
 private extension TextAlignmentChoice {

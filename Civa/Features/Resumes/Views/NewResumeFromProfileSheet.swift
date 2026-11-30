@@ -23,12 +23,15 @@ struct NewResumeFromProfileSheet: View {
     @Query private var certifications: [Certification]
     @Query(sort: \Skill.name) private var skills: [Skill]
     @Query(filter: #Predicate<Resume> { $0.isMaster }) private var masters: [Resume]
+    @Query(sort: \ResumeTemplate.name) private var templates: [ResumeTemplate]
 
     @State private var title = ""
     @State private var includesPersonalInfo = true
     @State private var selected: Set<UUID> = []
     /// On by default when there's no Master Resume yet.
     @State private var makesMaster: Bool?
+    /// The default template until the user picks; the inner nil is Classic.
+    @State private var templateChoice: UUID??
     @State private var saveError: String?
 
     var body: some View {
@@ -45,6 +48,14 @@ struct NewResumeFromProfileSheet: View {
                         Text("“\(master.displayTitle)” will become a tailored resume.")
                     } else {
                         Text("Tailored resumes start as a copy of your Master Resume.")
+                    }
+                }
+                if !templates.isEmpty {
+                    Section {
+                        Picker("Template", selection: Binding(get: { templateID }, set: { templateChoice = .some($0) })) {
+                            Text(ResumeFormat.Template.classic.title).tag(UUID?.none)
+                            ForEach(templates) { Text($0.name).tag(Optional($0.id)) }
+                        }
                     }
                 }
                 if let person = personalInfo.first {
@@ -135,6 +146,10 @@ struct NewResumeFromProfileSheet: View {
         }
     }
 
+    private var templateID: UUID? {
+        templateChoice ?? templates.first(where: \.isDefault)?.id
+    }
+
     private func chosen(_ id: UUID) -> Binding<Bool> {
         Binding(
             get: { selected.contains(id) },
@@ -154,7 +169,7 @@ struct NewResumeFromProfileSheet: View {
         )
         let resume = Resume(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            document: ResumeBuilder.document(from: selection)
+            document: ResumeBuilder.document(from: selection, template: templates.first { $0.id == templateID })
         )
         context.insert(resume)
         resume.recordSnapshot(.created, in: context)

@@ -79,7 +79,7 @@ struct ResumeEditorView: View {
                     ClaudeDraftBanner(editor: editor)
                 }
                 ResumeFormatBar(
-                    format: document.format, pageCount: PDFDocument(data: data)?.pageCount ?? 0, showsGuides: $showsGuides
+                    document: document, pageCount: PDFDocument(data: data)?.pageCount ?? 0, showsGuides: $showsGuides
                 ) { guide, inside in
                     if inside {
                         hoveredGuide = guide

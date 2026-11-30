@@ -31,7 +31,7 @@ struct ResumesView: View {
             ),
             order: { ($0.isMaster ? 1 : 0, $0.updatedAt) > ($1.isMaster ? 1 : 0, $1.updatedAt) },
             cardWidth: 174,
-            makeRecord: { Resume(title: "") },
+            makeRecord: { Resume(title: "", document: ResumeBuilder.blank(template: ResumeTemplates.defaultTemplate(in: context))) },
             duplicate: { resume in
                 resume.tailoredCopy(
                     title: String(localized: "\(resume.displayTitle) Copy"),

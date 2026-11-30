@@ -21,7 +21,8 @@ enum ResumeBuilder {
         var skills: [Skill] = []
     }
 
-    static func document(from selection: Selection) -> ResumeDocument {
+    /// `template` is the workspace's default for new resumes, if any; nil starts on Classic.
+    static func document(from selection: Selection, template: ResumeTemplate? = nil) -> ResumeDocument {
         var document = ResumeDocument()
         if let person = selection.personalInfo, !person.needsReview {
             document.header = header(from: person)
@@ -69,6 +70,14 @@ enum ResumeBuilder {
                 document.sections[s].entries[e].sourceCopy = document.sections[s].entries[e].asSourceCopy
             }
         }
+        if let template { ResumeTemplates.apply(template, to: &document) }
+        return document
+    }
+
+    /// A blank resume (FR-030) in the default template's look, if any.
+    static func blank(template: ResumeTemplate?) -> ResumeDocument {
+        var document = ResumeDocument.blank
+        if let template { ResumeTemplates.apply(template, to: &document) }
         return document
     }
 
