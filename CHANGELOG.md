@@ -20,12 +20,30 @@ a new feature raises the middle number, a fix-only release raises the last one.
   posting and fills Company, Position, Location, and Job Description. Paste the text of a
   posting and Civa makes its best guess. It only fills fields you left empty, so it never
   overwrites what you typed.
+- **Apple Intelligence reads pasted job text** (optional, off until you turn it on in
+  Settings → General). On a Mac with Apple Intelligence, Fill uses it to find the position,
+  company, location, and the part of the posting worth keeping. It runs on this Mac and Civa
+  never sends the text anywhere. Where it can't help, Fill works as before.
+- **Section Style.** Choose Section Style… on a section to set its order (title or
+  organization first), bold, italic, or regular for each part, where the location goes, and
+  one line or two. Reset to Template undoes it.
+- **Justified text and sizes.** The ribbon sets Left or Justified text for the summary and
+  bullets, and the size of your name (10 to 28 pt) and of section headings (10 to 16 pt).
+- **Custom templates.** Save as Template in the Template menu keeps a resume's look. Start new
+  resumes from it, make one the default for new resumes, and rename, update, or delete them in
+  Manage Templates. Tailoring still keeps your Master Resume's look.
 
 ### Changed
 
 - Privacy text now says that Civa checks for updates about once a day, which you can turn off
   in Settings → Updates, and that it opens a job link only when you paste one into an
   application.
+
+### Fixed
+
+- Pasting a job link from sites such as Grab and Philip Morris International now fills the
+  posting: Civa reads job data whose type is written with an entity, and takes the company from
+  the site name when the posting leaves it out.
 
 ## [1.2.0] - 2026-11-19
 
