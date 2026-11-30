@@ -105,9 +105,7 @@ struct ResumeOutlineView: View {
                 .help(section.title)
         }
         .popover(isPresented: Binding(get: { styleSectionID == section.id }, set: { if !$0 { styleSectionID = nil } }), arrowEdge: .trailing) {
-            if let index = document.sections.firstIndex(where: { $0.id == section.id }) {
-                SectionStylePopover(style: $document.sections[index].style, kind: section.kind, format: document.format)
-            }
+            SectionStylePopover(style: style(of: section.id), kind: section.kind, format: document.format)
         }
         .contextMenu {
             Button(section.kind.addTitle) { addEntry(to: section.id) }
@@ -118,6 +116,16 @@ struct ResumeOutlineView: View {
             Divider()
             Button("Remove Section", role: .destructive) { removeSection(section.id) }
         }
+    }
+
+    /// By id, not index: the section can be removed while its popover is open.
+    private func style(of id: UUID) -> Binding<SectionStyle?> {
+        Binding(
+            get: { document.sections.first { $0.id == id }?.style },
+            set: { style in
+                if let index = document.sections.firstIndex(where: { $0.id == id }) { document.sections[index].style = style }
+            }
+        )
     }
 
     private func entryRow(_ entry: ResumeEntry, kind: ResumeSection.Kind) -> some View {
