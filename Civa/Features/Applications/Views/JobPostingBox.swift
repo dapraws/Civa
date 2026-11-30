@@ -143,7 +143,7 @@ struct JobPostingBox: View {
 
 /// A plain-text editor that hands over the clipboard's web (HTML) flavor when you paste. Read
 /// inside your own paste, the clipboard raises no macOS paste prompt; read later, it can.
-private struct PasteCapturingEditor: NSViewRepresentable {
+struct PasteCapturingEditor: NSViewRepresentable {
     @Binding var text: String
     /// The HTML and plain flavors of a paste (either may be missing).
     let onPaste: (_ html: String?, _ plain: String?) -> Void
@@ -157,6 +157,19 @@ private struct PasteCapturingEditor: NSViewRepresentable {
             let board = NSPasteboard.general
             onPaste?(board.string(forType: .html), board.string(forType: .string))
             super.paste(sender)
+        }
+    }
+
+    /// Keeps the text view at least as tall as the box, so a click anywhere in the box lands in
+    /// the text, not just on its first lines.
+    final class ScrollView: NSScrollView {
+        override func tile() {
+            super.tile()
+            guard let view = documentView as? NSTextView else { return }
+            let size = contentSize
+            view.minSize = NSSize(width: 0, height: size.height)
+            view.setFrameSize(NSSize(width: size.width, height: view.frame.height))
+            view.sizeToFit()
         }
     }
 
@@ -182,6 +195,13 @@ private struct PasteCapturingEditor: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
+        let scroll = Self.scrollView()
+        (scroll.documentView as? TextView)?.delegate = context.coordinator
+        return scroll
+    }
+
+    /// The scroll view and its text view, without the SwiftUI wiring.
+    static func scrollView() -> ScrollView {
         let view = TextView()
         view.isRichText = false
         view.allowsUndo = true
@@ -192,9 +212,8 @@ private struct PasteCapturingEditor: NSViewRepresentable {
         view.autoresizingMask = .width
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         view.textContainer?.widthTracksTextView = true
-        view.delegate = context.coordinator
         view.setAccessibilityLabel(String(localized: "Job link or posting"))
-        let scroll = NSScrollView()
+        let scroll = ScrollView()
         scroll.documentView = view
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
