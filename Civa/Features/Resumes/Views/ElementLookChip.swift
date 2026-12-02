@@ -29,7 +29,7 @@ struct ElementLookChip: View {
     @Binding var look: SectionStyle.ElementLook?
     let resolved: ResolvedLook
     @State private var isOpen = false
-    @FocusState private var focused: Int?
+    @FocusState private var focused: String?
 
     var body: some View {
         Button { isOpen = true } label: {
@@ -90,8 +90,8 @@ struct ElementLookChip: View {
                     }
                     .buttonStyle(.plain)
                     .focusEffectDisabled()
-                    .focused($focused, equals: index)
-                    .civaFocusRing(RoundedRectangle(cornerRadius: Radius.control - 1), isFocused: focused == index)
+                    .focused($focused, equals: "\(label)\(index)")
+                    .civaFocusRing(RoundedRectangle(cornerRadius: Radius.control - 1), isFocused: focused == "\(label)\(index)")
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
