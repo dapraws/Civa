@@ -26,6 +26,19 @@ enum ResumeRenderer {
     }
 
     static func pdf(for document: ResumeDocument, guides: Set<Guide> = []) -> Data {
+        render(document, guides: guides)
+    }
+
+    /// Where a size guide's highlight lands, by page index, in page space from the top-left. For tests.
+    static func sizeGuideRects(for document: ResumeDocument, guide: Guide) -> [Int: [CGRect]] {
+        var rects: [Int: [CGRect]] = [:]
+        _ = render(document, guides: [guide]) { page, highlight in rects[page, default: []] += highlight.rects }
+        return rects
+    }
+
+    private static func render(
+        _ document: ResumeDocument, guides: Set<Guide>, onHighlight: ((Int, Highlight) -> Void)? = nil
+    ) -> Data {
         let format = document.format
         let page = format.paper.size
         let margin = format.margins.size
@@ -48,9 +61,11 @@ enum ResumeRenderer {
         // The text each requested size guide highlights on this page, in page space.
         var highlights: [Highlight] = []
         let sizeGuides = guides.subtracting(Guide.distances)
+        var pageIndex = -1
 
         func beginPage() {
             context.beginPDFPage(nil)
+            pageIndex += 1
             context.saveGState()
             context.translateBy(x: 0, y: page.height)
             context.scaleBy(x: 1, y: -1)
@@ -95,7 +110,9 @@ enum ResumeRenderer {
             if !sizeGuides.isEmpty {
                 for (guide, range) in block.sizeRanges(length: text.length) where sizeGuides.contains(guide) {
                     let rects = style.rects(of: range, in: text).map { $0.offsetBy(dx: side, dy: y) }
-                    if !rects.isEmpty { highlights.append(Highlight(guide: guide, rects: rects)) }
+                    guard !rects.isEmpty else { continue }
+                    highlights.append(Highlight(guide: guide, rects: rects))
+                    onHighlight?(pageIndex, highlights[highlights.count - 1])
                 }
             }
             text.draw(
