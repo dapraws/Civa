@@ -389,7 +389,7 @@ private struct SectionFields: View {
         _ title: String, _ key: WritableKeyPath<SectionStyle, SectionStyle.ElementLook?>, _ resolved: ResolvedLook
     ) -> some View {
         LabeledContent(title) {
-            ElementLookChip(look: edit(key), resolved: resolved)
+            ElementLookChip(title: title, look: edit(key), resolved: resolved)
                 .accessibilityLabel(String(localized: "\(title) Look"))
         }
     }
@@ -413,9 +413,7 @@ private struct SectionFields: View {
     }
 
     private func setStyle(_ change: (inout SectionStyle) -> Void) {
-        var next = section.style ?? SectionStyle()
-        change(&next)
-        section.style = next.isEmpty ? nil : next
+        section.style.edit(change)
     }
 
     /// The default heading is stored as nil.

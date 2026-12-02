@@ -136,6 +136,14 @@ struct SectionStyleTests {
         #expect(format.resolvedNameSize == 24 && format.resolvedHeadingSize == 13)
     }
 
+    @Test func clearingTheLastLookClearsTheStyle() {
+        var style: SectionStyle? = nil
+        style.edit { $0.dates = .init(weight: .bold) }
+        #expect(style?.dates == .init(weight: .bold))
+        style.edit { $0.dates = nil }
+        #expect(style == nil)
+    }
+
     @Test func chipTextDescribesTheLook() {
         func look(_ weight: SectionStyle.Weight, italic: Bool = false, gray: Bool = false) -> ResolvedLook {
             ResolvedLook(weight: weight, italic: italic, color: gray ? .gray : .black)

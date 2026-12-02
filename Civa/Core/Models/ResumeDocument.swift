@@ -553,3 +553,12 @@ nonisolated extension ResumeEntry {
         return YearMonth.rangeText(start: start, end: end, isCurrent: isCurrent == true, style: style, calendar: calendar)
     }
 }
+
+nonisolated extension Optional where Wrapped == SectionStyle {
+    /// Applies a change and stores nil when nothing is left set.
+    mutating func edit(_ change: (inout SectionStyle) -> Void) {
+        var next = self ?? SectionStyle()
+        change(&next)
+        self = next.isEmpty ? nil : next
+    }
+}

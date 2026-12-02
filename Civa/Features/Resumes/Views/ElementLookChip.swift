@@ -25,6 +25,7 @@ nonisolated enum SectionStyleLabels {
 /// small popover for weight, style and color (spec §5.3). Shows the resolved look; each choice
 /// writes only its own field, and an all-nil look is stored as nil.
 struct ElementLookChip: View {
+    let title: String
     @Binding var look: SectionStyle.ElementLook?
     let resolved: ResolvedLook
     @State private var isOpen = false
@@ -47,32 +48,44 @@ struct ElementLookChip: View {
     }
 
     private var popover: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            choice("Weight", selection: edit(\.weight, resolved.weight)) {
-                ForEach(SectionStyle.Weight.allCases, id: \.self) { Text($0.title).tag($0) }
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text(title).font(.headline)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.s) {
+                row("Weight", selection: edit(\.weight, resolved.weight)) {
+                    ForEach(SectionStyle.Weight.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                row("Style", selection: edit(\.italic, resolved.italic)) {
+                    Text("Upright").tag(false)
+                    Text("Italic").tag(true)
+                }
+                row("Color", selection: edit(\.color, resolved.color)) {
+                    ForEach(SectionStyle.TextColor.allCases, id: \.self) { color in
+                        Label { Text(color.title) } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(color == .gray ? Color.textSecondary : Color.textPrimary)
+                        }
+                        .tag(color)
+                    }
+                }
             }
-            choice("Style", selection: edit(\.italic, resolved.italic)) {
-                Text("Upright").tag(false)
-                Text("Italic").tag(true)
-            }
-            choice("Color", selection: edit(\.color, resolved.color)) {
-                ForEach(SectionStyle.TextColor.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
+            Button("Use Template Look") { look = nil }
+                .buttonStyle(.link)
+                .disabled(look == nil)
         }
-        .padding(Space.m)
-        .frame(width: 240)
+        .padding(Space.l)
+        .frame(width: 320)
     }
 
-    private func choice<Value: Hashable, Items: View>(
-        _ title: LocalizedStringKey, selection: Binding<Value>, @ViewBuilder items: () -> Items
+    private func row<Value: Hashable, Items: View>(
+        _ label: LocalizedStringKey, selection: Binding<Value>, @ViewBuilder items: () -> Items
     ) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Text(title)
-                .font(.caption)
+        GridRow {
+            Text(label)
                 .foregroundStyle(Color.textSecondary)
-            Picker(title, selection: selection) { items() }
+                .gridColumnAlignment(.trailing)
+            Picker(label, selection: selection) { items() }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .frame(width: 200)
         }
     }
 
@@ -125,8 +138,15 @@ nonisolated extension SectionStyle.TextColor {
     }
 }
 
-#Preview {
+#Preview("Light") {
     @Previewable @State var look: SectionStyle.ElementLook? = .init(weight: .semibold, color: .gray)
-    ElementLookChip(look: $look, resolved: ResolvedLook.regular.merged(look))
+    ElementLookChip(title: "Dates", look: $look, resolved: ResolvedLook.regular.merged(look))
         .padding(Space.xl)
+}
+
+#Preview("Dark") {
+    @Previewable @State var look: SectionStyle.ElementLook? = nil
+    ElementLookChip(title: "Dates", look: $look, resolved: ResolvedLook.regular.merged(look))
+        .padding(Space.xl)
+        .preferredColorScheme(.dark)
 }
