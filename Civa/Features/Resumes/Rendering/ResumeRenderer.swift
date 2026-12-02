@@ -334,8 +334,8 @@ enum ResumeRenderer {
                     let headingRange = style.appendHeading(section.title, to: text)
                     rules = style.dividerOffsets(headingRange, in: text)
                 }
-                // Skill lines sit tight; entries take the entry spacing.
-                let spacing = index == 0 ? style.format.sectionSpacing : section.kind == .skills ? 0 : style.format.entryGap
+                // Skill lines and one-line achievements and certifications sit tight; entries take the entry spacing.
+                let spacing = index == 0 ? style.format.sectionSpacing : sitsTight(section, style.format) ? 0 : style.format.entryGap
                 if section.kind == .skills {
                     text.append(skillLine(entry, style: style))
                     blocks.append(Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing))
@@ -356,6 +356,16 @@ enum ResumeRenderer {
             }
         }
         return blocks
+    }
+
+    private static func sitsTight(_ section: ResumeSection, _ format: ResumeFormat) -> Bool {
+        switch section.kind {
+        case .skills: true
+        case .achievements, .certifications:
+            SectionStyleResolver.resolve(kind: section.kind, template: format.layout, hasOrganization: true, style: section.style)
+                .layout == .oneLine
+        default: false
+        }
     }
 
     /// The entry's lines, in its section's resolved style. Returns the range of the title text,
@@ -411,7 +421,7 @@ enum ResumeRenderer {
             let inline = look.locationPlacement == .withOrganization ? location : ""
             let organizationParts = [run(organization, look.organization), run(inline, look.location)]
             let parts = organizationFirst ? organizationParts + [titleRun(withDetails: true)] : [titleRun(withDetails: true)] + organizationParts
-            let left = style.joined(parts, ", ", organizationFirst ? look.organization : look.title)
+            let left = style.joined(parts, look.joinSeparator, organizationFirst ? look.organization : look.title)
             lines = [(left, right(dates: true, location: true), organizationFirst ? look.organization : look.title, true)]
         } else {
             let titleLine = (
@@ -424,12 +434,14 @@ enum ResumeRenderer {
             let organizationText = NSMutableAttributedString(attributedString: run(organization, look.organization))
             if look.locationPlacement == .withOrganization, !location.isBlank {
                 if entry.subtitle != organization {
-                    let separator = String(entry.subtitle.dropFirst(organization.count).dropLast(location.count))
+                    let separator = section.style?.separator == nil
+                        ? String(entry.subtitle.dropFirst(organization.count).dropLast(location.count))
+                        : look.locationSeparator
                     organizationText.append(run(separator, look.organization))
                     organizationText.append(run(location, look.location))
                 } else if section.style?.locationPlacement == .withOrganization {
                     // A subtitle without the location: chosen explicitly, so it still shows.
-                    if !organization.isBlank { organizationText.append(run(" · ", look.organization)) }
+                    if !organization.isBlank { organizationText.append(run(look.locationSeparator, look.organization)) }
                     organizationText.append(run(location, look.location))
                 }
             }
@@ -662,9 +674,14 @@ private struct Style {
         return line
     }
 
-    /// `string` in `emphasis`, a piece of a `pair` line.
-    func run(_ string: String, _ emphasis: ResolvedLook) -> NSAttributedString {
-        NSAttributedString(string: string, attributes: attributes(bold: emphasis.weight != .regular, italic: emphasis.italic))
+    /// Gray text: dark enough to print.
+    static let gray = NSColor(white: 0.38, alpha: 1)
+
+    /// `string` in `look`, a piece of a `pair` line.
+    func run(_ string: String, _ look: ResolvedLook) -> NSAttributedString {
+        var attributes = attributes(italic: look.italic, color: look.color == .gray ? Self.gray : .black)
+        attributes[.font] = font(scale: 1, weight: look.weight, italic: look.italic)
+        return NSAttributedString(string: string, attributes: attributes)
     }
 
     /// The parts that aren't blank, with `separator` in `emphasis` between them.
@@ -725,11 +742,22 @@ private struct Style {
     }
 
     func font(scale: CGFloat, bold: Bool, italic: Bool) -> NSFont {
-        var traits: NSFontTraitMask = []
-        if bold { traits.insert(.boldFontMask) }
-        if italic { traits.insert(.italicFontMask) }
+        font(scale: scale, weight: bold ? .bold : .regular, italic: italic)
+    }
+
+    /// Semibold is the family's next face above regular (Helvetica Neue Medium); families
+    /// without one print it bold.
+    func font(scale: CGFloat, weight: SectionStyle.Weight, italic: Bool) -> NSFont {
+        let manager = NSFontManager.shared
         let size = format.fontSize * scale
-        return NSFontManager.shared.font(withFamily: format.font.rawValue, traits: traits, weight: 5, size: size)
+        let family = format.font.rawValue
+        let slant: NSFontTraitMask = italic ? .italicFontMask : []
+        if weight == .semibold, let face = manager.font(withFamily: family, traits: slant, weight: 6, size: size),
+           manager.weight(of: face) > 5 {
+            return face
+        }
+        let bold = weight != .regular
+        return manager.font(withFamily: family, traits: bold ? slant.union(.boldFontMask) : slant, weight: 5, size: size)
             ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
     }
 

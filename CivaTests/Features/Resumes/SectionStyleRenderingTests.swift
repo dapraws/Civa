@@ -255,4 +255,74 @@ struct SectionStyleRenderingTests {
         #expect(try sameLine("iOS Engineer", "Internship", in: pdf))
         #expect(try !sameLine("Gojek", "Internship", in: pdf))
     }
+
+    // MARK: - Weight, color, separators, spacing
+
+    /// The width "iOS Engineer" takes with the title in `weight`, in `font`.
+    private func titleWidth(_ weight: SectionStyle.Weight, font: ResumeFormat.Font) throws -> CGFloat {
+        var document = document(.classic, experience: SectionStyle(title: .init(weight: weight)))
+        document.format.font = font
+        return try box("iOS Engineer", in: pdf(document)).width
+    }
+
+    @Test func semiboldIsBetweenRegularAndBold() throws {
+        let regular = try titleWidth(.regular, font: .helveticaNeue)
+        let semibold = try titleWidth(.semibold, font: .helveticaNeue)
+        let bold = try titleWidth(.bold, font: .helveticaNeue)
+        #expect(regular < semibold && semibold < bold, "\(regular) \(semibold) \(bold)")
+    }
+
+    /// Fonts without a semibold face print Semibold as Bold.
+    @Test(arguments: [ResumeFormat.Font.georgia, .timesNewRoman, .arial])
+    func semiboldFallsBackToBold(_ font: ResumeFormat.Font) throws {
+        #expect(try titleWidth(.semibold, font: font) == titleWidth(.bold, font: font))
+    }
+
+    @Test func grayTextStaysText() throws {
+        let gray = SectionStyle(dates: .init(color: .gray))
+        let pdf = try pdf(document(.classic, experience: gray))
+        let plain = try self.pdf(document(.classic))
+        #expect(flat(pdf) == flat(plain))
+        let selection = try #require(pdf.findString("2024", withOptions: []).first)
+        let color = try #require(selection.attributedString?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+        let white = try #require(color.usingColorSpace(.genericGamma22Gray)).whiteComponent
+        #expect(abs(white - 0.38) < 0.02, "\(color)")
+    }
+
+    @Test func separatorsAppearInText() throws {
+        let oneLine = try pdf(document(.classic, certifications: SectionStyle(layout: .oneLine, separator: .pipe)))
+        #expect(flat(oneLine).contains("Azure AI Fundamentals | Microsoft"), "\(flat(oneLine))")
+        let nextTo = SectionStyle(locationPlacement: .withOrganization, separator: .comma)
+        let comma = try pdf(document(.mit, experience: nextTo))
+        #expect(flat(comma).contains("Gojek, Jakarta, Indonesia"), "\(flat(comma))")
+        #expect(!flat(comma).contains("Gojek ·"), "\(flat(comma))")
+    }
+
+    /// One-line Achievements and Certifications sit tight like skills; two-line entries keep the
+    /// entry spacing.
+    @Test func tightOnlyForOneLineAchievementsAndCertifications() throws {
+        func tops(_ layout: SectionStyle.Layout, gap: Double) throws -> [CGFloat] {
+            var document = document(.classic, certifications: SectionStyle(layout: layout))
+            document.sections[1].entries = (1...3).map {
+                ResumeEntry(title: "Certificate \($0)", subtitle: "Issuer", dates: "2025")
+            }
+            var second = document.sections[0].entries[0]
+            second.title = "Android Engineer"
+            document.sections[0].entries.append(second)
+            document.sections.reverse()
+            document.format.entrySpacing = gap
+            let pdf = try pdf(document)
+            return try ["Certificate 1", "Certificate 2", "Certificate 3", "iOS Engineer", "Android Engineer"]
+                .map { try box($0, in: pdf).maxY }
+        }
+        func distances(_ tops: [CGFloat]) -> [CGFloat] { [tops[0] - tops[1], tops[1] - tops[2], tops[3] - tops[4]] }
+        let tight = try distances(tops(.oneLine, gap: 0))
+        let spaced = try distances(tops(.oneLine, gap: 10))
+        #expect(abs(tight[0] - spaced[0]) < 0.5 && abs(tight[1] - spaced[1]) < 0.5, "\(tight) \(spaced)")
+        #expect(abs(spaced[2] - tight[2] - 10) < 0.5, "\(tight) \(spaced)")
+        // Two lines: certifications keep the entry spacing.
+        let twoLines = try distances(tops(.twoLines, gap: 10))
+        let twoLinesTight = try distances(tops(.twoLines, gap: 0))
+        #expect(abs(twoLines[0] - twoLinesTight[0] - 10) < 0.5, "\(twoLines) \(twoLinesTight)")
+    }
 }
