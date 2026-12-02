@@ -322,7 +322,7 @@ private struct SectionFields: View {
                 look(labels.title, \.title, resolved.title)
                 look(labels.organization, \.organization, resolved.organization)
                 look(String(localized: "Dates"), \.dates, resolved.dates)
-                look(String(localized: "Location"), \.location, resolved.location)
+                look(String(localized: "Location Style"), \.location, resolved.location)
                 Button("Reset to Template") { section.style = resetTarget }
                     .civaButton(.secondary, size: .small)
                     .disabled(section.style == resetTarget)

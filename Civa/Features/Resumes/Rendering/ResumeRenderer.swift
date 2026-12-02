@@ -335,7 +335,7 @@ enum ResumeRenderer {
                     rules = style.dividerOffsets(headingRange, in: text)
                 }
                 // Skill lines and one-line achievements and certifications sit tight; entries take the entry spacing.
-                let spacing = index == 0 ? style.format.sectionSpacing : sitsTight(section, style.format) ? 0 : style.format.entryGap
+                let spacing = index == 0 ? style.format.sectionSpacing : sitsTight(section, index, style.format) ? 0 : style.format.entryGap
                 if section.kind == .skills {
                     text.append(skillLine(entry, style: style))
                     blocks.append(Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing))
@@ -358,11 +358,12 @@ enum ResumeRenderer {
         return blocks
     }
 
-    private static func sitsTight(_ section: ResumeSection, _ format: ResumeFormat) -> Bool {
+    private static func sitsTight(_ section: ResumeSection, _ index: Int, _ format: ResumeFormat) -> Bool {
         switch section.kind {
         case .skills: true
         case .achievements, .certifications:
-            SectionStyleResolver.resolve(kind: section.kind, template: format.layout, hasOrganization: true, style: section.style)
+            // Bullets on the entry above take the normal gap, so the next title isn't pinned under one.
+            !section.entries[index - 1].bullets.contains { !$0.isBlank } && SectionStyleResolver.resolve(kind: section.kind, template: format.layout, hasOrganization: true, style: section.style)
                 .layout == .oneLine
         default: false
         }
@@ -412,7 +413,7 @@ enum ResumeRenderer {
         func right(dates showsDates: Bool, location showsLocation: Bool) -> NSAttributedString {
             style.joined([
                 run(showsLocation ? rightLocation : "", look.location), run(showsDates ? dates : "", look.dates),
-            ], look.locationSeparator, look.dates)
+            ], look.rightSeparator, look.dates)
         }
 
         var lines: [(left: NSAttributedString, right: NSAttributedString, base: ResolvedLook, holdsTitle: Bool)] = []

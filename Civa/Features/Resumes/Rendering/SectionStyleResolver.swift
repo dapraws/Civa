@@ -36,8 +36,10 @@ nonisolated struct ResolvedSectionStyle: Equatable {
     var layout: SectionStyle.Layout
     /// Between title parts and organization parts ("iOS Engineer, Gojek").
     var joinSeparator: String = ", "
-    /// Between location and dates, and between organization and location.
+    /// Between organization and location.
     var locationSeparator: String = " · "
+    /// Between location and dates in the right column; a dash stays a middot there because date ranges already use one.
+    var rightSeparator: String = " · "
     /// Dates sit with the title, except in Tech's organization-first sections where they sit with
     /// the organization; this stays put when the order flips. Location belongs to the organization, except Tech's organization-first sections.
     var datesBelongToTitle: Bool
@@ -89,6 +91,7 @@ nonisolated enum SectionStyleResolver {
         if let separator = style.separator {
             resolved.joinSeparator = separator.text
             resolved.locationSeparator = separator.text
+            if separator != .dash { resolved.rightSeparator = separator.text }
         }
         resolved.locationPlacement = style.locationPlacement ?? resolved.locationPlacement
         resolved.layout = style.layout ?? resolved.layout

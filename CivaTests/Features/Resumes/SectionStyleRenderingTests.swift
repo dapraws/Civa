@@ -326,14 +326,35 @@ struct SectionStyleRenderingTests {
         #expect(abs(twoLines[0] - twoLinesTight[0] - 10) < 0.5, "\(twoLines) \(twoLinesTight)")
     }
 
+    /// Tight only when the entry above has no bullets.
+    @Test func bulletsKeepTheGapAboveTheNextOneLineEntry() throws {
+        func gap(bullet: String?, spacing: Double) throws -> CGFloat {
+            var document = document(.classic, certifications: SectionStyle(layout: .oneLine))
+            document.sections[1].entries = (1...2).map {
+                ResumeEntry(title: "Certificate \($0)", subtitle: "Issuer", dates: "2025")
+            }
+            if let bullet { document.sections[1].entries[0].bullets = [bullet] }
+            document.format.entrySpacing = spacing
+            let pdf = try pdf(document)
+            return try box("Certificate 1", in: pdf).maxY - box("Certificate 2", in: pdf).maxY
+        }
+        // With a bullet above, the entry spacing applies; without one it stays tight.
+        let bulleted = try gap(bullet: "Passed with distinction", spacing: 10) - gap(bullet: "Passed with distinction", spacing: 0)
+        let plain = try gap(bullet: nil, spacing: 10) - gap(bullet: nil, spacing: 0)
+        #expect(abs(bulleted - 10) < 0.5 && abs(plain) < 0.5, "\(bulleted) \(plain)")
+    }
+
     /// The right column joins location and dates with the chosen separator.
-    @Test(arguments: [(SectionStyle.Separator.pipe, "|"), (.comma, ",")])
+    @Test(arguments: [(SectionStyle.Separator.pipe, "|"), (.comma, ","), (.dash, "·")])
     func rightColumnUsesTheSeparator(_ separator: SectionStyle.Separator, _ mark: String) throws {
         let style = SectionStyle(order: .titleFirst, locationPlacement: .right, layout: .oneLine, separator: separator)
         let pdf = try pdf(document(.classic, experience: style))
         let text = flat(pdf)
-        #expect(text.contains("Jakarta, Indonesia\(separator.text)2024 – Present") || text.contains("\(mark) 2024 – Present"), "\(text)")
-        #expect(!text.contains("· 2024"), "\(text)")
+        // A dash keeps the middot in the right column: date ranges already use one.
+        let right = separator == .dash ? " · " : separator.text
+        #expect(text.contains("Jakarta, Indonesia\(right)2024 – Present") || text.contains("\(mark) 2024 – Present"), "\(text)")
+        if separator != .middot { #expect(separator == .dash || !text.contains("· 2024"), "\(text)") }
+        if separator == .dash { #expect(!text.contains("Indonesia – 2024"), "\(text)") }
         // By position too: PDFKit may pull right-column runs out of their line.
         let page = try #require(pdf.page(at: 0))
         let marks = pdf.findString(mark, withOptions: []).map { $0.bounds(for: page) }
