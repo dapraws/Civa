@@ -257,21 +257,26 @@ struct ResumeItemForm: View {
     }
 }
 
-/// A section: its entries to jump to, adding one, and removing the section.
+/// A section (spec §5.3): its entries, its heading and style, a look for each element, and
+/// removing it. Skills has no style controls.
 private struct SectionFields: View {
     @Binding var section: ResumeSection
     let format: ResumeFormat
     @Binding var selection: ResumeOutlineItem?
-    @State private var showsStyle = false
     let onRemove: () -> Void
+    @Query private var templates: [ResumeTemplate]
+    @State private var isConfirmingRemove = false
+
+    private var hasStyle: Bool { section.kind != .skills }
+    private var labels: (title: String, organization: String) { SectionStyleLabels.labels(for: section.kind) }
+    private var resolved: ResolvedSectionStyle {
+        SectionStyleResolver.resolve(kind: section.kind, template: format.layout, hasOrganization: true, style: section.style)
+    }
 
     var body: some View {
         Section {
             ForEach(section.entries) { entry in
-                Button(entry.title.isBlank ? section.kind.newEntryTitle : entry.title) {
-                    selection = .entry(entry.id)
-                }
-                .buttonStyle(.link)
+                entryRow(entry)
             }
             AddButton(title: section.kind.addTitle) {
                 let entry = ResumeEntry()
@@ -279,27 +284,138 @@ private struct SectionFields: View {
                 selection = .entry(entry.id)
             }
         } header: {
-            SectionTitle(section.title)
+            VStack(alignment: .leading, spacing: Space.s) {
+                SectionTitle(section.title)
+                CaptionTitle(title: "Entries")
+            }
         } footer: {
-            Text("Drag sections and entries in the outline to reorder them.")
+            Text("Drag entries in the outline to reorder them.")
         }
         Section {
             Picker("Heading", selection: heading) {
                 ForEach(section.kind.headingOptions, id: \.self) { Text($0).tag($0) }
             }
+            if hasStyle {
+                choice("Order", selection: edit(\.order, resolved.order), value: resolved.order.title(labels)) {
+                    ForEach(SectionStyle.Order.allCases, id: \.self) { Text($0.title(labels)).tag($0) }
+                }
+                choice("Layout", selection: edit(\.layout, resolved.layout), value: resolved.layout.title) {
+                    ForEach(SectionStyle.Layout.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                choice("Location", selection: edit(\.locationPlacement, resolved.locationPlacement), value: resolved.locationPlacement.title(labels)) {
+                    ForEach(SectionStyle.LocationPlacement.allCases, id: \.self) { Text($0.title(labels)).tag($0) }
+                }
+                // Unset shows no segment: the template joins with both "," and "·".
+                choice("Separator", selection: separator, value: section.style?.separator?.title ?? String(localized: "Template")) {
+                    ForEach(SectionStyle.Separator.allCases, id: \.self) {
+                        Text($0.symbol).tag(SectionStyle.Separator?.some($0)).accessibilityLabel($0.title)
+                    }
+                }
+            }
+        } header: {
+            CaptionTitle(title: hasStyle ? "Heading & Style" : "Heading")
         } footer: {
             Text("Standard headings that applicant tracking systems recognize.")
         }
-        Section {
-            if section.kind != .skills {
-                Button("Section Style…") { showsStyle = true }
-                    .accessibilityLabel("Section Style for \(section.title)")
-                    .popover(isPresented: $showsStyle, arrowEdge: .bottom) {
-                        SectionStylePopover(style: $section.style, kind: section.kind, format: format)
-                    }
+        if hasStyle {
+            Section {
+                look(labels.title, \.title, resolved.title)
+                look(labels.organization, \.organization, resolved.organization)
+                look(String(localized: "Dates"), \.dates, resolved.dates)
+                look(String(localized: "Location"), \.location, resolved.location)
+                Button("Reset to Template") { section.style = resetTarget }
+                    .civaButton(.secondary, size: .small)
+                    .disabled(section.style == resetTarget)
             }
-            Button("Remove Section", role: .destructive, action: onRemove)
         }
+        Section {
+            Button("Remove Section…", role: .destructive) { isConfirmingRemove = true }
+                .foregroundStyle(.red)
+                .confirmationDialog("Remove the \(section.title) section?", isPresented: $isConfirmingRemove) {
+                    Button("Remove Section", role: .destructive, action: onRemove)
+                } message: {
+                    Text("Its entries leave this resume. Your Career Profile keeps them.")
+                }
+        }
+    }
+
+    /// Logo, title, and "organization · location · dates", opening the entry.
+    private func entryRow(_ entry: ResumeEntry) -> some View {
+        let details = [entry.organization, entry.location ?? "", entry.datesText(format.dateStyle ?? .short)]
+            .filter { !$0.isBlank }
+            .joined(separator: " · ")
+        return Button {
+            selection = .entry(entry.id)
+        } label: {
+            HStack(spacing: Space.s) {
+                if section.kind.hasOrganization {
+                    OrganizationLogo(name: entry.organization, size: 24)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title.isBlank ? section.kind.newEntryTitle : entry.title)
+                        .foregroundStyle(entry.title.isBlank ? Color.textSecondary : Color.textPrimary)
+                    if !details.isEmpty {
+                        Text(details)
+                            .font(.caption)
+                            .foregroundStyle(Color.textSecondary)
+                    }
+                }
+                .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Segmented when it fits the column, a menu when it doesn't.
+    private func choice<Value: Hashable, Items: View>(
+        _ title: LocalizedStringKey, selection: Binding<Value>, value: String, @ViewBuilder items: () -> Items
+    ) -> some View {
+        LabeledContent(title) {
+            ViewThatFits(in: .horizontal) {
+                Picker(title, selection: selection) { items() }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                CivaMenuPicker(title, selection: selection, value: Text(value)) { items() } label: { Text(value) }
+            }
+        }
+    }
+
+    private func look(
+        _ title: String, _ key: WritableKeyPath<SectionStyle, SectionStyle.ElementLook?>, _ resolved: ResolvedLook
+    ) -> some View {
+        LabeledContent(title) {
+            ElementLookChip(look: edit(key), resolved: resolved)
+                .accessibilityLabel(String(localized: "\(title) Look"))
+        }
+    }
+
+    private var separator: Binding<SectionStyle.Separator?> {
+        Binding(get: { section.style?.separator }, set: { value in setStyle { $0.separator = value } })
+    }
+
+    /// The linked custom template's style for this kind; the built-in base when there's none.
+    private var resetTarget: SectionStyle? {
+        ResumeTemplates.resetStyle(for: section.kind, linkedTo: ResumeTemplates.linked(format, among: templates))
+    }
+
+    /// Reads the resolved value; writes only this field, and drops the style when nothing is set.
+    private func edit<Value>(_ key: WritableKeyPath<SectionStyle, Value?>, _ current: Value) -> Binding<Value> {
+        Binding(get: { current }, set: { value in setStyle { $0[keyPath: key] = value } })
+    }
+
+    private func edit(_ key: WritableKeyPath<SectionStyle, SectionStyle.ElementLook?>) -> Binding<SectionStyle.ElementLook?> {
+        Binding(get: { section.style?[keyPath: key] }, set: { look in setStyle { $0[keyPath: key] = look?.isEmpty == true ? nil : look } })
+    }
+
+    private func setStyle(_ change: (inout SectionStyle) -> Void) {
+        var next = section.style ?? SectionStyle()
+        change(&next)
+        section.style = next.isEmpty ? nil : next
     }
 
     /// The default heading is stored as nil.
@@ -308,6 +424,46 @@ private struct SectionFields: View {
             get: { section.title },
             set: { section.heading = $0 == section.kind.heading ? nil : $0 }
         )
+    }
+}
+
+private extension SectionStyle.Order {
+    func title(_ labels: (title: String, organization: String)) -> String {
+        switch self {
+        case .titleFirst: String(localized: "\(labels.title) First")
+        case .organizationFirst: String(localized: "\(labels.organization) First")
+        }
+    }
+}
+
+private extension SectionStyle.LocationPlacement {
+    func title(_ labels: (title: String, organization: String)) -> String {
+        switch self {
+        case .right: String(localized: "Right")
+        case .withOrganization: String(localized: "Next to \(labels.organization)")
+        }
+    }
+}
+
+private extension SectionStyle.Layout {
+    var title: String {
+        switch self {
+        case .twoLines: String(localized: "Two Lines")
+        case .oneLine: String(localized: "One Line")
+        }
+    }
+}
+
+private extension SectionStyle.Separator {
+    var symbol: String { text.trimmingCharacters(in: .whitespaces) }
+
+    var title: String {
+        switch self {
+        case .middot: String(localized: "Middle Dot")
+        case .comma: String(localized: "Comma")
+        case .dash: String(localized: "Dash")
+        case .pipe: String(localized: "Vertical Bar")
+        }
     }
 }
 
@@ -631,3 +787,30 @@ extension ResumeSection.Kind {
         .frame(width: 420, height: 600)
         .previewEnvironment()
 }
+
+/// The form with one section of `kind` selected, adding one when the sample resume has none.
+private struct SectionFormPreview: View {
+    let kind: ResumeSection.Kind
+    @State private var selection: ResumeOutlineItem?
+    private let editor = RecordEditor<Resume>.preview()
+
+    var body: some View {
+        let document = editor.binding(\.document)
+        ResumeItemForm(editor: editor, document: document, selection: $selection)
+            .frame(width: 420, height: 760)
+            .previewEnvironment()
+            .onAppear {
+                if let id = document.wrappedValue.sections.first(where: { $0.kind == kind })?.id {
+                    selection = .section(id)
+                } else {
+                    let section = ResumeSection(kind: kind)
+                    document.wrappedValue.sections.append(section)
+                    selection = .section(section.id)
+                }
+            }
+    }
+}
+
+#Preview("Experience") { SectionFormPreview(kind: .experience) }
+#Preview("Certifications") { SectionFormPreview(kind: .certifications) }
+#Preview("Skills") { SectionFormPreview(kind: .skills) }

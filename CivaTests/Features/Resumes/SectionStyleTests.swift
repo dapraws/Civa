@@ -135,4 +135,16 @@ struct SectionStyleTests {
         format.headingSize = 13
         #expect(format.resolvedNameSize == 24 && format.resolvedHeadingSize == 13)
     }
+
+    @Test func chipTextDescribesTheLook() {
+        func look(_ weight: SectionStyle.Weight, italic: Bool = false, gray: Bool = false) -> ResolvedLook {
+            ResolvedLook(weight: weight, italic: italic, color: gray ? .gray : .black)
+        }
+        #expect(ElementLookChip.chipText(look(.bold)) == "Bold")
+        #expect(ElementLookChip.chipText(look(.regular, italic: true)) == "Italic")
+        #expect(ElementLookChip.chipText(look(.semibold, gray: true)) == "Semibold · Gray")
+        #expect(ElementLookChip.chipText(look(.regular)) == "Regular")
+        #expect(ElementLookChip.chipText(look(.regular, gray: true)) == "Regular · Gray")
+        #expect(ElementLookChip.chipText(look(.semibold, italic: true, gray: true)) == "Semibold Italic · Gray")
+    }
 }
