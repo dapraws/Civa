@@ -29,6 +29,7 @@ struct ElementLookChip: View {
     @Binding var look: SectionStyle.ElementLook?
     let resolved: ResolvedLook
     @State private var isOpen = false
+    @FocusState private var focused: Int?
 
     var body: some View {
         Button { isOpen = true } label: {
@@ -80,14 +81,17 @@ struct ElementLookChip: View {
                     Button { selection.wrappedValue = value } label: {
                         HStack(spacing: Space.xs) {
                             if let dot { Circle().fill(dot).frame(width: 8, height: 8).overlay(Circle().strokeBorder(Color.hairline)) }
-                            Text(name)
+                            Text(name).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 22)
-                        .foregroundStyle(isSelected ? Color.white : Color.textPrimary)
-                        .background(isSelected ? Color.accentColor : .clear, in: .rect(cornerRadius: Radius.control - 1))
+                        .foregroundStyle(isSelected ? Color.onAccent : Color.textPrimary)
+                        .background(isSelected ? Color.accent : .clear, in: .rect(cornerRadius: Radius.control - 1))
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .focused($focused, equals: index)
+                    .civaFocusRing(RoundedRectangle(cornerRadius: Radius.control - 1), isFocused: focused == index)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
