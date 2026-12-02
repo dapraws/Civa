@@ -425,17 +425,62 @@ nonisolated enum TextAlignmentChoice: String, Codable, CaseIterable {
 /// How one section's entries look. Every field is optional; nil follows the template.
 nonisolated struct SectionStyle: Codable, Hashable {
     enum Order: String, Codable, CaseIterable { case titleFirst, organizationFirst }
-    enum Emphasis: String, Codable, CaseIterable { case bold, italic, regular }
+    enum Weight: String, Codable, CaseIterable { case regular, semibold, bold }
+    enum TextColor: String, Codable, CaseIterable { case black, gray }
+    enum Separator: String, Codable, CaseIterable {
+        case middot, comma, dash, pipe
+
+        var text: String {
+            switch self {
+            case .middot: " · "
+            case .comma: ", "
+            case .dash: " – "
+            case .pipe: " | "
+            }
+        }
+    }
+
+    /// How one element prints. Every field is optional; nil follows the template.
+    struct ElementLook: Codable, Hashable {
+        var weight: Weight?
+        var italic: Bool?
+        var color: TextColor?
+
+        init(weight: Weight? = nil, italic: Bool? = nil, color: TextColor? = nil) {
+            self.weight = weight
+            self.italic = italic
+            self.color = color
+        }
+
+        /// Also reads the old one-word emphasis ("bold", "italic", "regular").
+        init(from decoder: Decoder) throws {
+            if let word = try? decoder.singleValueContainer().decode(String.self) {
+                switch word {
+                case "bold": self.init(weight: .bold, italic: false)
+                case "italic": self.init(weight: .regular, italic: true)
+                default: self.init(weight: .regular, italic: false)
+                }
+                return
+            }
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                weight: try container.decodeIfPresent(Weight.self, forKey: .weight),
+                italic: try container.decodeIfPresent(Bool.self, forKey: .italic),
+                color: try container.decodeIfPresent(TextColor.self, forKey: .color)
+            )
+        }
+    }
     enum LocationPlacement: String, Codable, CaseIterable { case right, withOrganization }
     enum Layout: String, Codable, CaseIterable { case twoLines, oneLine }
 
     var order: Order?
-    var title: Emphasis?
-    var organization: Emphasis?
-    var dates: Emphasis?
-    var location: Emphasis?
+    var title: ElementLook?
+    var organization: ElementLook?
+    var dates: ElementLook?
+    var location: ElementLook?
     var locationPlacement: LocationPlacement?
     var layout: Layout?
+    var separator: Separator?
 
     var isEmpty: Bool { self == SectionStyle() }
 }

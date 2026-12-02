@@ -13,8 +13,8 @@ import Testing
 /// Custom templates hold a resume's look only, never its content (spec §5.7).
 @MainActor
 struct CustomTemplateTests {
-    private let compact = SectionStyle(order: .titleFirst, title: .bold, layout: .oneLine)
-    private let italicSchool = SectionStyle(organization: .italic, locationPlacement: .withOrganization)
+    private let compact = SectionStyle(order: .titleFirst, title: .init(weight: .bold, italic: false), layout: .oneLine)
+    private let italicSchool = SectionStyle(organization: .init(weight: .regular, italic: true), locationPlacement: .withOrganization)
 
     /// A styled look: MIT with set sizes, justified, navy, Experience and Education styled.
     private func styledDocument() -> ResumeDocument {
@@ -44,7 +44,7 @@ struct CustomTemplateTests {
         other.summary = "Designer."
         other.sections = [
             ResumeSection(kind: .education, entries: [ResumeEntry(title: "B.Des.", subtitle: "ITB")], heading: "Education and Training"),
-            ResumeSection(kind: .projects, entries: [ResumeEntry(title: "Kirana")], style: SectionStyle(title: .italic)),
+            ResumeSection(kind: .projects, entries: [ResumeEntry(title: "Kirana")], style: SectionStyle(title: .init(weight: .regular, italic: true))),
             ResumeSection(kind: .experience, entries: [ResumeEntry(title: "Designer", subtitle: "Gojek")]),
         ]
         let before = other

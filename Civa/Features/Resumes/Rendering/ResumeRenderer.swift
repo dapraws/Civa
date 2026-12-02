@@ -405,7 +405,7 @@ enum ResumeRenderer {
             ], " · ", look.dates)
         }
 
-        var lines: [(left: NSAttributedString, right: NSAttributedString, base: SectionStyle.Emphasis, holdsTitle: Bool)] = []
+        var lines: [(left: NSAttributedString, right: NSAttributedString, base: ResolvedLook, holdsTitle: Bool)] = []
         if look.layout == .oneLine {
             // "iOS Engineer · Internship, Gojek, Jakarta" with the dates on the right.
             let inline = look.locationPlacement == .withOrganization ? location : ""
@@ -635,7 +635,7 @@ private struct Style {
     /// and ATS parsers read it as before: the part of the left that fits beside the right part,
     /// a right tab, the right part, then a line break and the rest of the left.
     func pair(
-        _ left: NSAttributedString, _ right: NSAttributedString, base: SectionStyle.Emphasis, after: CGFloat = 0
+        _ left: NSAttributedString, _ right: NSAttributedString, base: ResolvedLook, after: CGFloat = 0
     ) -> NSAttributedString {
         let line = NSMutableAttributedString()
         if right.string.isBlank {
@@ -663,12 +663,12 @@ private struct Style {
     }
 
     /// `string` in `emphasis`, a piece of a `pair` line.
-    func run(_ string: String, _ emphasis: SectionStyle.Emphasis) -> NSAttributedString {
-        NSAttributedString(string: string, attributes: attributes(bold: emphasis == .bold, italic: emphasis == .italic))
+    func run(_ string: String, _ emphasis: ResolvedLook) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: attributes(bold: emphasis.weight != .regular, italic: emphasis.italic))
     }
 
     /// The parts that aren't blank, with `separator` in `emphasis` between them.
-    func joined(_ parts: [NSAttributedString], _ separator: String, _ emphasis: SectionStyle.Emphasis) -> NSAttributedString {
+    func joined(_ parts: [NSAttributedString], _ separator: String, _ emphasis: ResolvedLook) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for part in parts where !part.string.isBlank {
             if result.length > 0 { result.append(run(separator, emphasis)) }

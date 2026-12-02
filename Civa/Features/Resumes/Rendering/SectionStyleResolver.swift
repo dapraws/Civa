@@ -7,16 +7,37 @@
 
 import Foundation
 
+/// One element's look with nothing left open.
+nonisolated struct ResolvedLook: Equatable {
+    var weight: SectionStyle.Weight
+    var italic: Bool
+    var color: SectionStyle.TextColor
+
+    static let bold = ResolvedLook(weight: .bold, italic: false, color: .black)
+    static let italic = ResolvedLook(weight: .regular, italic: true, color: .black)
+    static let regular = ResolvedLook(weight: .regular, italic: false, color: .black)
+
+    /// This look with the fields `override` sets on top.
+    func merged(_ override: SectionStyle.ElementLook?) -> ResolvedLook {
+        ResolvedLook(
+            weight: override?.weight ?? weight, italic: override?.italic ?? italic, color: override?.color ?? color)
+    }
+}
+
 /// A section's look with nothing left open: the template's defaults with the section's own
 /// choices on top.
 nonisolated struct ResolvedSectionStyle: Equatable {
     var order: SectionStyle.Order
-    var title: SectionStyle.Emphasis
-    var organization: SectionStyle.Emphasis
-    var dates: SectionStyle.Emphasis
-    var location: SectionStyle.Emphasis
+    var title: ResolvedLook
+    var organization: ResolvedLook
+    var dates: ResolvedLook
+    var location: ResolvedLook
     var locationPlacement: SectionStyle.LocationPlacement
     var layout: SectionStyle.Layout
+    /// Between title parts and organization parts ("iOS Engineer, Gojek").
+    var joinSeparator: String = ", "
+    /// Between location and dates, and between organization and location.
+    var locationSeparator: String = " · "
     /// Dates sit with the title, except in Tech's organization-first sections where they sit with
     /// the organization; this stays put when the order flips. Location belongs to the organization, except Tech's organization-first sections.
     var datesBelongToTitle: Bool
@@ -61,10 +82,14 @@ nonisolated enum SectionStyleResolver {
             }
         }
         guard let style else { return resolved }
-        resolved.title = style.title ?? resolved.title
-        resolved.organization = style.organization ?? resolved.organization
-        resolved.dates = style.dates ?? resolved.dates
-        resolved.location = style.location ?? resolved.location
+        resolved.title = resolved.title.merged(style.title)
+        resolved.organization = resolved.organization.merged(style.organization)
+        resolved.dates = resolved.dates.merged(style.dates)
+        resolved.location = resolved.location.merged(style.location)
+        if let separator = style.separator {
+            resolved.joinSeparator = separator.text
+            resolved.locationSeparator = separator.text
+        }
         resolved.locationPlacement = style.locationPlacement ?? resolved.locationPlacement
         resolved.layout = style.layout ?? resolved.layout
         return resolved

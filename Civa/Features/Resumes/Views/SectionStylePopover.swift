@@ -46,10 +46,10 @@ struct SectionStylePopover: View {
                 row("Order", selection: edit(\.order, resolved.order), value: resolved.order.title(labels)) {
                     ForEach(SectionStyle.Order.allCases, id: \.self) { Text($0.title(labels)).tag($0) }
                 }
-                row(labels.title, selection: edit(\.title, resolved.title), value: resolved.title.title) { emphasisItems }
-                row(labels.organization, selection: edit(\.organization, resolved.organization), value: resolved.organization.title) { emphasisItems }
-                row("Dates", selection: edit(\.dates, resolved.dates), value: resolved.dates.title) { emphasisItems }
-                row("Location Style", selection: edit(\.location, resolved.location), value: resolved.location.title) { emphasisItems }
+                row(labels.title, selection: emphasis(\.title, resolved.title), value: Emphasis(resolved.title).title) { emphasisItems }
+                row(labels.organization, selection: emphasis(\.organization, resolved.organization), value: Emphasis(resolved.organization).title) { emphasisItems }
+                row("Dates", selection: emphasis(\.dates, resolved.dates), value: Emphasis(resolved.dates).title) { emphasisItems }
+                row("Location Style", selection: emphasis(\.location, resolved.location), value: Emphasis(resolved.location).title) { emphasisItems }
                 row("Location", selection: edit(\.locationPlacement, resolved.locationPlacement), value: resolved.locationPlacement.title(labels)) {
                     ForEach(SectionStyle.LocationPlacement.allCases, id: \.self) { Text($0.title(labels)).tag($0) }
                 }
@@ -75,7 +75,7 @@ struct SectionStylePopover: View {
     }
 
     @ViewBuilder private var emphasisItems: some View {
-        ForEach(SectionStyle.Emphasis.allCases, id: \.self) { Text($0.title).tag($0) }
+        ForEach(Emphasis.allCases, id: \.self) { Text($0.title).tag($0) }
     }
 
     private func row<Value: Hashable, Items: View>(
@@ -86,6 +86,17 @@ struct SectionStylePopover: View {
                 .foregroundStyle(Color.textSecondary)
             CivaMenuPicker(LocalizedStringKey(title), selection: selection, value: Text(value)) { items() } label: { Text(value) }
         }
+    }
+
+    private func emphasis(_ key: WritableKeyPath<SectionStyle, SectionStyle.ElementLook?>, _ current: ResolvedLook) -> Binding<Emphasis> {
+        Binding(
+            get: { Emphasis(current) },
+            set: {
+                var next = style ?? SectionStyle()
+                next[keyPath: key] = $0.look
+                style = next.isEmpty ? nil : next
+            }
+        )
     }
 
     /// Reads the resolved value; writes only this field, and drops the style when nothing is set.
@@ -110,7 +121,22 @@ private extension SectionStyle.Order {
     }
 }
 
-private extension SectionStyle.Emphasis {
+/// The popover's three-way choice; C3's form replaces it with weight, italic and color.
+private enum Emphasis: CaseIterable {
+    case bold, italic, regular
+
+    init(_ look: ResolvedLook) {
+        self = look.weight != .regular ? .bold : look.italic ? .italic : .regular
+    }
+
+    var look: SectionStyle.ElementLook {
+        switch self {
+        case .bold: .init(weight: .bold, italic: false)
+        case .italic: .init(weight: .regular, italic: true)
+        case .regular: .init(weight: .regular, italic: false)
+        }
+    }
+
     var title: String {
         switch self {
         case .bold: String(localized: "Bold")

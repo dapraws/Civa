@@ -65,10 +65,37 @@ struct SectionStyleTests {
         #expect(r(.education, .mit).title == .italic)
     }
 
+    @Test func legacyEmphasisDecodes() throws {
+        let style = try JSONDecoder().decode(SectionStyle.self, from: Data(#"{"dates":"bold","title":"italic"}"#.utf8))
+        #expect(style.dates?.weight == .bold)
+        #expect(style.title?.italic == true)
+        let output = String(decoding: try JSONEncoder().encode(style), as: UTF8.self)
+        #expect(!output.contains("\"bold\"}") && output.contains("\"weight\""))
+        #expect(try JSONDecoder().decode(SectionStyle.self, from: Data(output.utf8)) == style)
+    }
+
+    @Test func lookOverridesMergeFieldByField() {
+        var style = SectionStyle()
+        style.dates = .init(color: .gray)
+        let resolved = SectionStyleResolver.resolve(kind: .experience, template: .classic, hasOrganization: true, style: style)
+        #expect(resolved.dates == ResolvedLook(weight: .bold, italic: false, color: .gray))
+    }
+
+    @Test func separatorReplacesBothJoins() {
+        func resolve(_ separator: SectionStyle.Separator?) -> Resolved {
+            SectionStyleResolver.resolve(
+                kind: .experience, template: .mit, hasOrganization: true, style: SectionStyle(separator: separator))
+        }
+        let plain = resolve(nil)
+        #expect(plain.joinSeparator == ", " && plain.locationSeparator == " · ")
+        let pipe = resolve(.pipe)
+        #expect(pipe.joinSeparator == " | " && pipe.locationSeparator == " | ")
+    }
+
     @Test func overridesWin() {
         let plain = SectionStyleResolver.resolve(kind: .experience, template: .mit, hasOrganization: true, style: nil)
         var style = SectionStyle()
-        style.dates = .bold
+        style.dates = .init(weight: .bold, italic: false)
         #expect(!style.isEmpty)
         var expected = plain
         expected.dates = .bold
