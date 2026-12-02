@@ -412,7 +412,7 @@ enum ResumeRenderer {
         func right(dates showsDates: Bool, location showsLocation: Bool) -> NSAttributedString {
             style.joined([
                 run(showsLocation ? rightLocation : "", look.location), run(showsDates ? dates : "", look.dates),
-            ], " · ", look.dates)
+            ], look.locationSeparator, look.dates)
         }
 
         var lines: [(left: NSAttributedString, right: NSAttributedString, base: ResolvedLook, holdsTitle: Bool)] = []

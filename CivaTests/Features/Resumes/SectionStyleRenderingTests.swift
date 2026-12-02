@@ -325,4 +325,20 @@ struct SectionStyleRenderingTests {
         let twoLinesTight = try distances(tops(.twoLines, gap: 0))
         #expect(abs(twoLines[0] - twoLinesTight[0] - 10) < 0.5, "\(twoLines) \(twoLinesTight)")
     }
+
+    /// The right column joins location and dates with the chosen separator.
+    @Test(arguments: [(SectionStyle.Separator.pipe, "|"), (.comma, ",")])
+    func rightColumnUsesTheSeparator(_ separator: SectionStyle.Separator, _ mark: String) throws {
+        let style = SectionStyle(order: .titleFirst, locationPlacement: .right, layout: .oneLine, separator: separator)
+        let pdf = try pdf(document(.classic, experience: style))
+        let text = flat(pdf)
+        #expect(text.contains("Jakarta, Indonesia\(separator.text)2024 – Present") || text.contains("\(mark) 2024 – Present"), "\(text)")
+        #expect(!text.contains("· 2024"), "\(text)")
+        // By position too: PDFKit may pull right-column runs out of their line.
+        let page = try #require(pdf.page(at: 0))
+        let marks = pdf.findString(mark, withOptions: []).map { $0.bounds(for: page) }
+        let indonesia = try box("Indonesia", in: pdf)
+        let year = try box("2024", in: pdf)
+        #expect(marks.contains { abs($0.midY - year.midY) < 2 && $0.minX >= indonesia.maxX - 0.5 && $0.maxX <= year.minX + 0.5 }, "\(marks) \(indonesia) \(year)")
+    }
 }
