@@ -13,6 +13,7 @@ import SwiftUI
 struct ResumeOutlineView: View {
     @Binding var document: ResumeDocument
     @Binding var selection: ResumeOutlineItem?
+    @State private var sectionToRemove: ResumeSection?
 
     @FocusState private var isFocused: Bool
 
@@ -54,6 +55,11 @@ struct ResumeOutlineView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             addSectionBar
+        }
+        .confirmationDialog("Remove the \(sectionToRemove?.title ?? "") section?", isPresented: isConfirmingRemove, presenting: sectionToRemove) { section in
+            Button("Remove Section", role: .destructive) { removeSection(section.id) }
+        } message: { _ in
+            Text("Its entries leave this resume. Your Career Profile keeps them.")
         }
     }
 
@@ -97,6 +103,10 @@ struct ResumeOutlineView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: Space.s, bottom: 1, trailing: Space.s))
     }
 
+    private var isConfirmingRemove: Binding<Bool> {
+        Binding(get: { sectionToRemove != nil }, set: { if !$0 { sectionToRemove = nil } })
+    }
+
     private func sectionRow(_ section: ResumeSection) -> some View {
         row(.section(section.id)) {
             OutlineLabel(title: section.title, systemImage: section.kind.systemImage, isSelected: selection == .section(section.id), isHeading: true)
@@ -106,7 +116,7 @@ struct ResumeOutlineView: View {
             Button(section.kind.addTitle) { addEntry(to: section.id) }
             Button("Edit Section") { selection = .section(section.id) }
             Divider()
-            Button("Remove Section", role: .destructive) { removeSection(section.id) }
+            Button("Remove Section…", role: .destructive) { sectionToRemove = section }
         }
     }
 
