@@ -15,9 +15,14 @@ import AppKit
 /// is never split across pages. Dividers and the proof check are drawn as shapes, never as
 /// text, so applicant tracking systems read only the words.
 enum ResumeRenderer {
-    /// Red measurements drawn over the preview while spacing is adjusted. Never exported.
+    /// Red measurements drawn over the preview while spacing or sizes are adjusted. Never exported.
     enum Guide: CaseIterable {
         case margins, sectionSpacing, entrySpacing, lineSpacing
+        /// Highlights over the text each size changes.
+        case bodySize, nameSize, headingSize
+
+        /// The distance guides the Guides button keeps on; size highlights show only on hover.
+        static let distances: Set<Guide> = [.margins, .sectionSpacing, .entrySpacing, .lineSpacing]
     }
 
     static func pdf(for document: ResumeDocument, guides: Set<Guide> = []) -> Data {
@@ -40,6 +45,9 @@ enum ResumeRenderer {
         var gaps: [Gap] = []
         var firstLine: CGRect?
         var lineShown = false
+        // The text each requested size guide highlights on this page, in page space.
+        var highlights: [Highlight] = []
+        let sizeGuides = guides.subtracting(Guide.distances)
 
         func beginPage() {
             context.beginPDFPage(nil)
@@ -50,11 +58,12 @@ enum ResumeRenderer {
             y = margin
             gaps = []
             firstLine = nil
+            highlights = []
         }
 
         func endPage() {
             if !guides.isEmpty {
-                drawGuides(guides, in: context, style: style, page: page, gaps: gaps, firstLine: firstLine)
+                drawGuides(guides, in: context, style: style, page: page, gaps: gaps, firstLine: firstLine, highlights: highlights)
             }
             context.restoreGState()
             context.endPDFPage()
@@ -82,6 +91,12 @@ enum ResumeRenderer {
             if let line = block.firstLine, !lineShown {
                 firstLine = line.offsetBy(dx: side, dy: y)
                 lineShown = true
+            }
+            if !sizeGuides.isEmpty {
+                for (guide, range) in block.sizeRanges(length: text.length) where sizeGuides.contains(guide) {
+                    let rects = style.rects(of: range, in: text).map { $0.offsetBy(dx: side, dy: y) }
+                    if !rects.isEmpty { highlights.append(Highlight(guide: guide, rects: rects)) }
+                }
             }
             text.draw(
                 with: CGRect(x: side, y: y, width: style.width, height: height),
@@ -142,6 +157,29 @@ enum ResumeRenderer {
         var spacingBefore: CGFloat = 0
         /// The entry's first line, for the line spacing guide.
         var firstLine: CGRect?
+        /// The name and the section heading, for the size guides. The rest is body text.
+        var nameRange: NSRange?
+        var headingRange: NSRange?
+
+        /// What each size guide highlights in this block, within `length` characters.
+        func sizeRanges(length: Int) -> [(Guide, NSRange)] {
+            let whole = NSRange(location: 0, length: length)
+            // A heading ends in its line break; without it the tint stops at the last letter.
+            let heading = headingRange.map { NSRange(location: $0.location, length: max(0, $0.length - 1)) }
+            let special = [(Guide.nameSize, nameRange), (.headingSize, heading)].compactMap { guide, range in
+                range.map { (guide, NSIntersectionRange($0, whole)) }
+            }.filter { $0.1.length > 0 }
+            // Body is what's left. The name and the heading always open their block; the name's
+            // range stops before its line break.
+            let bodyStart = min(length, max(headingRange.map(NSMaxRange) ?? 0, nameRange.map { NSMaxRange($0) + 1 } ?? 0))
+            let body = NSRange(location: bodyStart, length: length - bodyStart)
+            return special + (body.length > 0 ? [(.bodySize, body)] : [])
+        }
+    }
+
+    private struct Highlight {
+        let guide: Guide
+        let rects: [CGRect]
     }
 
     private struct Gap {
@@ -155,7 +193,8 @@ enum ResumeRenderer {
     private static let guideColor = NSColor(srgbRed: 0.93, green: 0.22, blue: 0.27, alpha: 1)
 
     private static func drawGuides(
-        _ guides: Set<Guide>, in context: CGContext, style: Style, page: CGSize, gaps: [Gap], firstLine: CGRect?
+        _ guides: Set<Guide>, in context: CGContext, style: Style, page: CGSize, gaps: [Gap], firstLine: CGRect?,
+        highlights: [Highlight]
     ) {
         let format = style.format
         let margin = format.margins.size
@@ -201,6 +240,20 @@ enum ResumeRenderer {
             let x = side - 5
             verticalBeam(in: context, x: x, from: line.minY, to: line.maxY)
             pill("\(format.lineSpacingTitle)×\n\(points(line.height)) pt", trailing: CGPoint(x: x - 4, y: line.midY))
+        }
+        // A tint over the text a size changes, and its size once per page, after the first run.
+        context.setFillColor(guideColor.withAlphaComponent(0.15).cgColor)
+        context.fill(highlights.flatMap(\.rects))
+        var labelled: Set<Guide> = []
+        for highlight in highlights where labelled.insert(highlight.guide).inserted {
+            guard let first = highlight.rects.first else { continue }
+            let size = switch highlight.guide {
+            case .nameSize: format.resolvedNameSize
+            case .headingSize: format.resolvedHeadingSize
+            default: format.fontSize
+            }
+            // Kept on the page when the run reaches the right margin.
+            pill("\(points(CGFloat(size))) pt", leading: CGPoint(x: min(first.maxX + 4, page.width - 28), y: first.midY))
         }
         context.restoreGState()
     }
@@ -311,6 +364,7 @@ enum ResumeRenderer {
             // MIT and Jake's samples. Harvard's template rules off the name instead.
             var block = Block(text: header)
             block.links = contactLinks.flatMap { link in style.rects(of: link.range, in: header).map { (link.url, $0) } }
+            block.nameRange = nameRange
             if template == .harvard, let nameRange {
                 block.rules = [style.lineRect(of: nameRange, in: header).maxY + 2 + style.format.dividerWidth / 2]
             }
@@ -320,30 +374,37 @@ enum ResumeRenderer {
             let text = NSMutableAttributedString()
             let headingRange = style.appendHeading(String(localized: "Summary"), to: text)
             text.append(style.text(summary, after: 2, alignment: style.bodyAlignment))
-            blocks.append(Block(
+            var block = Block(
                 text: text, rules: style.dividerOffsets(headingRange, in: text), startsWithHeading: true,
                 spacingBefore: style.format.sectionSpacing
-            ))
+            )
+            block.headingRange = headingRange
+            blocks.append(block)
         }
 
         for section in document.sections where !section.entries.isEmpty {
             for (index, entry) in section.entries.enumerated() {
                 let text = NSMutableAttributedString()
                 var rules: [CGFloat] = []
+                var headingRange: NSRange?
                 if index == 0 {
-                    let headingRange = style.appendHeading(section.title, to: text)
-                    rules = style.dividerOffsets(headingRange, in: text)
+                    let range = style.appendHeading(section.title, to: text)
+                    rules = style.dividerOffsets(range, in: text)
+                    headingRange = range
                 }
                 // Skill lines and one-line achievements and certifications sit tight; entries take the entry spacing.
                 let spacing = index == 0 ? style.format.sectionSpacing : sitsTight(section, index, style.format) ? 0 : style.format.entryGap
                 if section.kind == .skills {
                     text.append(skillLine(entry, style: style))
-                    blocks.append(Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing))
+                    var block = Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing)
+                    block.headingRange = headingRange
+                    blocks.append(block)
                     continue
                 }
                 let entryStart = text.length
                 let titleRange = appendEntry(entry, in: section, to: text, style: style)
                 var block = Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing)
+                block.headingRange = headingRange
                 block.firstLine = style.lineRect(of: NSRange(location: entryStart, length: 1), in: text)
                 // Link Proof shows the check and makes the title open the proof.
                 if let url = entry.proofLink(style.format) {

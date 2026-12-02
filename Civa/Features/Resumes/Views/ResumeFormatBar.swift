@@ -12,7 +12,7 @@ import TipKit
 /// A Word-style ribbon across the top of the resume editor: grouped controls with a caption
 /// under each group and a line between groups. Everything stays visible; when the window is
 /// narrow the groups wrap onto a second row. Hovering a spacing control shows its distance on
-/// the preview. Options are limited so the resume stays single-column and ATS-friendly (FR-036).
+/// the preview; hovering a size highlights the text it changes. Options are limited so the resume stays single-column and ATS-friendly (FR-036).
 struct ResumeFormatBar: View {
     /// The whole resume: custom templates set section styles as well as the format.
     @Binding var document: ResumeDocument
@@ -20,7 +20,7 @@ struct ResumeFormatBar: View {
     let pageCount: Int
     /// Keeps every distance guide on.
     @Binding var showsGuides: Bool
-    /// The pointer entered (true) or left (false) a spacing control.
+    /// The pointer entered (true) or left (false) a spacing or size control.
     var onHoverGuide: (ResumeRenderer.Guide, Bool) -> Void
     @Environment(\.modelContext) private var context
     @Query(sort: \ResumeTemplate.name) private var templates: [ResumeTemplate]
@@ -68,28 +68,6 @@ struct ResumeFormatBar: View {
                         }
                     }
                     .help("Font")
-                    RibbonPicker("Font Size", selection: $format.fontSize, value: "\(format.fontSize.formatted()) pt") {
-                        ForEach(Array(stride(from: ResumeFormat.fontSizes.lowerBound, through: ResumeFormat.fontSizes.upperBound, by: 0.5)), id: \.self) {
-                            Text("\($0.formatted()) pt").tag($0)
-                        }
-                    }
-                    .help("Font size")
-                    RibbonPicker("Name Size", selection: Binding(get: { format.resolvedNameSize }, set: { format.nameSize = $0 }), value: "\(format.resolvedNameSize.formatted()) pt") {
-                        ForEach(sizeOptions(ResumeFormat.nameSizes, step: 1, including: format.resolvedNameSize), id: \.self) {
-                            Text("\($0.formatted()) pt").tag($0)
-                        }
-                    }
-                    .help("Size of your name")
-                    RibbonPicker("Heading Size", selection: Binding(get: { format.resolvedHeadingSize }, set: { format.headingSize = $0 }), value: "\(format.resolvedHeadingSize.formatted()) pt") {
-                        ForEach(sizeOptions(ResumeFormat.headingSizes, step: 0.5, including: format.resolvedHeadingSize), id: \.self) {
-                            Text("\($0.formatted()) pt").tag($0)
-                        }
-                    }
-                    .help("Size of section headings")
-                    Button("Reset Sizes") { ResumeTemplates.resetSizes(&format, linkedTo: linkedTemplate) }
-                    .civaButton(.secondary, size: .small)
-                    .disabled({ var reset = format; ResumeTemplates.resetSizes(&reset, linkedTo: linkedTemplate); return reset == format }())
-                    .help("Name and heading sizes follow the template again")
                     CivaMenuPicker("Color", selection: $format.accent, value: Text(format.accent.title)) {
                         ForEach(ResumeFormat.Accent.allCases, id: \.self) { accent in
                             Label {
@@ -106,6 +84,33 @@ struct ResumeFormatBar: View {
                         }
                     }
                     .help("Color of your name and section headings")
+                }
+                RibbonGroup("Font Sizes") {
+                    RibbonItem("Body", guide: .bodySize, help: "Size of the body text: entries, bullets, contact line and summary", onHover: onHoverGuide) {
+                        RibbonPicker("Body Size", selection: $format.fontSize, value: "\(format.fontSize.formatted()) pt") {
+                            ForEach(Array(stride(from: ResumeFormat.fontSizes.lowerBound, through: ResumeFormat.fontSizes.upperBound, by: 0.5)), id: \.self) {
+                                Text("\($0.formatted()) pt").tag($0)
+                            }
+                        }
+                    }
+                    RibbonItem("Name", guide: .nameSize, help: "Size of your name at the top", onHover: onHoverGuide) {
+                        RibbonPicker("Name Size", selection: Binding(get: { format.resolvedNameSize }, set: { format.nameSize = $0 }), value: "\(format.resolvedNameSize.formatted()) pt") {
+                            ForEach(sizeOptions(ResumeFormat.nameSizes, step: 1, including: format.resolvedNameSize), id: \.self) {
+                                Text("\($0.formatted()) pt").tag($0)
+                            }
+                        }
+                    }
+                    RibbonItem("Headings", guide: .headingSize, help: "Size of section headings like Experience", onHover: onHoverGuide) {
+                        RibbonPicker("Heading Size", selection: Binding(get: { format.resolvedHeadingSize }, set: { format.headingSize = $0 }), value: "\(format.resolvedHeadingSize.formatted()) pt") {
+                            ForEach(sizeOptions(ResumeFormat.headingSizes, step: 0.5, including: format.resolvedHeadingSize), id: \.self) {
+                                Text("\($0.formatted()) pt").tag($0)
+                            }
+                        }
+                    }
+                    Button("Reset Sizes") { ResumeTemplates.resetSizes(&format, linkedTo: linkedTemplate) }
+                    .civaButton(.secondary, size: .small)
+                    .disabled({ var reset = format; ResumeTemplates.resetSizes(&reset, linkedTo: linkedTemplate); return reset == format }())
+                    .help("Name and heading sizes follow the template again")
                 }
                 RibbonGroup("Text") {
                     RibbonPicker("Alignment", selection: Binding(get: { format.alignment ?? .left }, set: { format.alignment = $0 }), value: (format.alignment ?? .left).title) {

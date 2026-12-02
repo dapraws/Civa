@@ -41,9 +41,9 @@ struct ResumeEditorView: View {
 
     var body: some View {
         let document = editor.binding(\.document)
-        let guides: Set<ResumeRenderer.Guide> = showsGuides
-            ? Set(ResumeRenderer.Guide.allCases)
-            : Set([hoveredGuide, flashedGuide].compactMap(\.self))
+        // Guides keeps the distances on; a hovered size still shows its highlight.
+        let guides = (showsGuides ? ResumeRenderer.Guide.distances : [])
+            .union([hoveredGuide, flashedGuide].compactMap(\.self))
         let data = ResumeRenderer.pdf(for: document.wrappedValue, guides: guides)
         GeometryReader { proxy in
             // The fields column takes what's left and keeps at least 320 pt, so labels and values don't overlap.
