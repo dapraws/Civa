@@ -24,9 +24,12 @@ a new feature raises the middle number, a fix-only release raises the last one.
   Settings → General). On a Mac with Apple Intelligence, Fill uses it to find the position,
   company, location, and the part of the posting worth keeping. It runs on this Mac and Civa
   never sends the text anywhere. Where it can't help, Fill works as before.
-- **Section Style.** Choose Section Style… on a section to set its order (title or
-  organization first), bold, italic, or regular for each part, where the location goes, and
-  one line or two. Reset to Template undoes it.
+- **Section Style.** Choose Edit Section on a section to set its heading, order (title or
+  organization first), one line or two, where the location goes, and a separator (`·`, `,`, `–`
+  or `|`) that also joins location and dates on the right. Give each part a weight (Regular,
+  Semibold or Bold), upright or italic, and black or gray. Achievements and certifications on
+  one line sit tight. Reset to Template undoes it, and Remove Section… deletes a section after
+  you confirm. Resumes saved with bold, italic, or regular still open as they were.
 - **Justified text and sizes.** The ribbon sets Left or Justified text for the summary and
   bullets, and the size of your name (10 to 28 pt) and of section headings (10 to 16 pt).
 - **Custom templates.** Save as Template in the Template menu keeps a resume's look. Start new
