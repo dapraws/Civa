@@ -51,21 +51,12 @@ struct ElementLookChip: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text(title).font(.headline)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.s) {
-                row("Weight", selection: edit(\.weight, resolved.weight)) {
-                    ForEach(SectionStyle.Weight.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                row("Style", selection: edit(\.italic, resolved.italic)) {
-                    Text("Upright").tag(false)
-                    Text("Italic").tag(true)
-                }
-                row("Color", selection: edit(\.color, resolved.color)) {
-                    ForEach(SectionStyle.TextColor.allCases, id: \.self) { color in
-                        Label { Text(color.title) } icon: {
-                            Image(systemName: "circle.fill").foregroundStyle(color == .gray ? Color.textSecondary : Color.textPrimary)
-                        }
-                        .tag(color)
-                    }
-                }
+                row("Weight", selection: edit(\.weight, resolved.weight),
+                    options: SectionStyle.Weight.allCases.map { ($0, $0.title, nil) })
+                row("Style", selection: edit(\.italic, resolved.italic),
+                    options: [(false, String(localized: "Upright"), nil), (true, String(localized: "Italic"), nil)])
+                row("Color", selection: edit(\.color, resolved.color),
+                    options: SectionStyle.TextColor.allCases.map { ($0, $0.title, $0 == .gray ? Color.textSecondary : Color.textPrimary) })
             }
             Button("Use Template Look") { look = nil }
                 .buttonStyle(.link)
@@ -75,17 +66,37 @@ struct ElementLookChip: View {
         .frame(width: 320)
     }
 
-    private func row<Value: Hashable, Items: View>(
-        _ label: LocalizedStringKey, selection: Binding<Value>, @ViewBuilder items: () -> Items
+    private func row<Value: Hashable>(
+        _ label: LocalizedStringKey, selection: Binding<Value>, options: [(Value, String, Color?)]
     ) -> some View {
         GridRow {
             Text(label)
                 .foregroundStyle(Color.textSecondary)
                 .gridColumnAlignment(.trailing)
-            Picker(label, selection: selection) { items() }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 200)
+            HStack(spacing: 2) {
+                ForEach(options.indices, id: \.self) { index in
+                    let (value, name, dot) = options[index]
+                    let isSelected = selection.wrappedValue == value
+                    Button { selection.wrappedValue = value } label: {
+                        HStack(spacing: Space.xs) {
+                            if let dot { Circle().fill(dot).frame(width: 8, height: 8).overlay(Circle().strokeBorder(Color.hairline)) }
+                            Text(name)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 22)
+                        .foregroundStyle(isSelected ? Color.white : Color.textPrimary)
+                        .background(isSelected ? Color.accentColor : .clear, in: .rect(cornerRadius: Radius.control - 1))
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(2)
+            .background(Color.surface, in: .rect(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.hairline))
+            .frame(width: 200)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
         }
     }
 
