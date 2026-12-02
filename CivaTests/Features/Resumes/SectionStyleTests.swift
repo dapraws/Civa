@@ -67,10 +67,13 @@ struct SectionStyleTests {
 
     @Test func legacyEmphasisDecodes() throws {
         let style = try JSONDecoder().decode(SectionStyle.self, from: Data(#"{"dates":"bold","title":"italic"}"#.utf8))
-        #expect(style.dates?.weight == .bold)
+        #expect(style.dates?.weight == .bold && style.dates?.italic == false)
+        let odd = try JSONDecoder().decode(SectionStyle.self, from: Data(#"{"title":"zzz","dates":5,"layout":"oneLine"}"#.utf8))
+        #expect(odd.title == .init(weight: .regular, italic: false) && odd.dates == nil && odd.layout == .oneLine)
+        #expect(SectionStyle(title: SectionStyle.ElementLook()).isEmpty)
         #expect(style.title?.italic == true)
         let output = String(decoding: try JSONEncoder().encode(style), as: UTF8.self)
-        #expect(!output.contains("\"bold\"}") && output.contains("\"weight\""))
+        #expect(!output.contains("\"dates\":\"bold\"") && output.contains("\"weight\""))
         #expect(try JSONDecoder().decode(SectionStyle.self, from: Data(output.utf8)) == style)
     }
 

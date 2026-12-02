@@ -446,6 +446,8 @@ nonisolated struct SectionStyle: Codable, Hashable {
         var italic: Bool?
         var color: TextColor?
 
+        var isEmpty: Bool { self == ElementLook() }
+
         init(weight: Weight? = nil, italic: Bool? = nil, color: TextColor? = nil) {
             self.weight = weight
             self.italic = italic
@@ -482,7 +484,35 @@ nonisolated struct SectionStyle: Codable, Hashable {
     var layout: Layout?
     var separator: Separator?
 
-    var isEmpty: Bool { self == SectionStyle() }
+    /// An all-nil look counts as unset.
+    var isEmpty: Bool {
+        var copy = self
+        for key in [\SectionStyle.title, \.organization, \.dates, \.location] where copy[keyPath: key]?.isEmpty == true {
+            copy[keyPath: key] = nil
+        }
+        return copy == SectionStyle()
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case order, title, organization, dates, location, locationPlacement, layout, separator
+    }
+}
+
+nonisolated extension SectionStyle {
+    /// A bad value for one field reads as unset instead of dropping the whole style.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            order: try? c.decodeIfPresent(Order.self, forKey: .order),
+            title: (try? c.decodeIfPresent(ElementLook.self, forKey: .title)) ?? nil,
+            organization: (try? c.decodeIfPresent(ElementLook.self, forKey: .organization)) ?? nil,
+            dates: (try? c.decodeIfPresent(ElementLook.self, forKey: .dates)) ?? nil,
+            location: (try? c.decodeIfPresent(ElementLook.self, forKey: .location)) ?? nil,
+            locationPlacement: try? c.decodeIfPresent(LocationPlacement.self, forKey: .locationPlacement),
+            layout: try? c.decodeIfPresent(Layout.self, forKey: .layout),
+            separator: try? c.decodeIfPresent(Separator.self, forKey: .separator)
+        )
+    }
 }
 
 nonisolated extension YearMonth {
