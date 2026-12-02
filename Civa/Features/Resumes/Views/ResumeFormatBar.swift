@@ -101,7 +101,7 @@ struct ResumeFormatBar: View {
                         }
                     }
                     RibbonItem("Headings", guide: .headingSize, help: "Size of section headings like Experience", onHover: onHoverGuide) {
-                        RibbonPicker("Heading Size", selection: Binding(get: { format.resolvedHeadingSize }, set: { format.headingSize = $0 }), value: "\(format.resolvedHeadingSize.formatted()) pt") {
+                        RibbonPicker("Headings Size", selection: Binding(get: { format.resolvedHeadingSize }, set: { format.headingSize = $0 }), value: "\(format.resolvedHeadingSize.formatted()) pt") {
                             ForEach(sizeOptions(ResumeFormat.headingSizes, step: 0.5, including: format.resolvedHeadingSize), id: \.self) {
                                 Text("\($0.formatted()) pt").tag($0)
                             }

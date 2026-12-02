@@ -29,7 +29,7 @@ struct ElementLookChip: View {
     @Binding var look: SectionStyle.ElementLook?
     let resolved: ResolvedLook
     @State private var isOpen = false
-    @FocusState private var focused: String?
+    @FocusState private var focusedRow: Int?
 
     var body: some View {
         Button { isOpen = true } label: {
@@ -52,12 +52,12 @@ struct ElementLookChip: View {
         VStack(alignment: .leading, spacing: Space.m) {
             Text(title).font(.headline)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.s) {
-                row("Weight", selection: edit(\.weight, resolved.weight),
+                row("Weight", id: 0, selection: edit(\.weight, resolved.weight),
                     options: SectionStyle.Weight.allCases.map { ($0, $0.title, nil) })
-                row("Style", selection: edit(\.italic, resolved.italic),
+                row("Style", id: 1, selection: edit(\.italic, resolved.italic),
                     options: [(false, String(localized: "Upright"), nil), (true, String(localized: "Italic"), nil)])
-                row("Color", selection: edit(\.color, resolved.color),
-                    options: SectionStyle.TextColor.allCases.map { ($0, $0.title, $0 == .gray ? Color.textSecondary : Color.textPrimary) })
+                row("Color", id: 2, selection: edit(\.color, resolved.color),
+                    options: SectionStyle.TextColor.allCases.map { ($0, $0.title, $0 == .gray ? Color(white: 0.38) : Color.black) })
             }
             Button("Use Template Look") { look = nil }
                 .buttonStyle(.link)
@@ -68,7 +68,7 @@ struct ElementLookChip: View {
     }
 
     private func row<Value: Hashable>(
-        _ label: LocalizedStringKey, selection: Binding<Value>, options: [(Value, String, Color?)]
+        _ label: LocalizedStringKey, id: Int, selection: Binding<Value>, options: [(Value, String, Color?)]
     ) -> some View {
         GridRow {
             Text(label)
@@ -89,9 +89,7 @@ struct ElementLookChip: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .focusEffectDisabled()
-                    .focused($focused, equals: "\(label)\(index)")
-                    .civaFocusRing(RoundedRectangle(cornerRadius: Radius.control - 1), isFocused: focused == "\(label)\(index)")
+                    .focusable(false)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
@@ -99,9 +97,24 @@ struct ElementLookChip: View {
             .background(Color.surface, in: .rect(cornerRadius: Radius.control))
             .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.hairline))
             .frame(width: 200)
-            .accessibilityElement(children: .contain)
+            // One focus stop per row; left/right arrows move the selection (as SegmentedTabs does).
+            .focusable()
+            .focused($focusedRow, equals: id)
+            .focusEffectDisabled()
+            .civaFocusRing(RoundedRectangle(cornerRadius: Radius.control), isFocused: focusedRow == id)
+            .onKeyPress(.leftArrow) { move(-1, in: options, selection: selection) }
+            .onKeyPress(.rightArrow) { move(1, in: options, selection: selection) }
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
+            .accessibilityValue(options.first { $0.0 == selection.wrappedValue }.map { "\($0.1), selected" } ?? "")
         }
+    }
+
+    private func move<Value: Hashable>(_ step: Int, in options: [(Value, String, Color?)], selection: Binding<Value>) -> KeyPress.Result {
+        guard let index = options.firstIndex(where: { $0.0 == selection.wrappedValue }) else { return .ignored }
+        let next = index + step
+        if options.indices.contains(next) { selection.wrappedValue = options[next].0 }
+        return .handled
     }
 
     /// Reads the resolved value; writes only this field, and drops the look when nothing is set.

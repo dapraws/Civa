@@ -96,6 +96,9 @@ struct ResumeEditorView: View {
         .onChange(of: editor.record.document.format.sectionSpacing) { flash(.sectionSpacing) }
         .onChange(of: editor.record.document.format.entrySpacing) { flash(.entrySpacing) }
         .onChange(of: editor.record.document.format.lineSpacing) { flash(.lineSpacing) }
+        .onChange(of: editor.record.document.format.fontSize) { flash(.bodySize) }
+        .onChange(of: editor.record.document.format.nameSize) { flash(.nameSize) }
+        .onChange(of: editor.record.document.format.headingSize) { flash(.headingSize) }
         .sheet(isPresented: $isShowingHistory) {
             ResumeHistorySheet(editor: editor)
         }
