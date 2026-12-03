@@ -18,7 +18,7 @@ struct ChooseLogoPopover: View {
     @State private var website = ""
     /// Live results only; Brandfetch's terms don't allow keeping them.
     @State private var brands: [Brandfetch.Brand] = []
-    @State private var isSearching = false
+    @State private var isSearching = true
 
     init(name: String, onPick: @escaping (String) -> Void, onRemove: @escaping () -> Void) {
         self.name = name
@@ -85,13 +85,16 @@ struct ChooseLogoPopover: View {
     private func search() async {
         guard query.trimmingCharacters(in: .whitespaces).count >= 2 else {
             brands = []
+            isSearching = false
             return
         }
+        isSearching = true
         // Debounce: typing again cancels this task before the request goes out.
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { return }
-        isSearching = true
-        brands = (try? await Brandfetch.search(query)) ?? []
+        let found = (try? await Brandfetch.search(query)) ?? []
+        guard !Task.isCancelled else { return }
+        brands = found
         isSearching = false
     }
 }

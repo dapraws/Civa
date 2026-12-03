@@ -42,12 +42,12 @@ struct OrganizationField: View {
                             .textInputCompletion(brand.title)
                         }
                     }
-                Button { isChoosingLogo = true } label: {
+                // Gated in the action, not with .disabled, so the context menu stays when lookups are off.
+                Button { if canChooseLogo { isChoosingLogo = true } } label: {
                     OrganizationLogo(name: name, size: 22)
                 }
                 .buttonStyle(.plain)
-                .disabled(!canChooseLogo)
-                .help("Choose Logo")
+                .help(canChooseLogo ? "Choose Logo" : "Turn on online logos in Settings to choose a logo")
                 .accessibilityLabel("Choose Logo")
                 .contextMenu {
                     Button("Remove Logo", action: forget)
