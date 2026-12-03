@@ -235,14 +235,13 @@ struct SectionStyleRenderingTests {
         let page = try #require(pdf.page(at: 0))
         let title = try box("Fundamentals", in: pdf)
         #expect(page.annotations.contains { $0.url != nil && $0.bounds.contains(CGPoint(x: title.midX, y: title.midY)) })
-        // Title first: the check's room opens right after the title, before ", Microsoft".
+        // Title first: the check's room goes after ", Microsoft", so no stray space before the comma.
         var titleFirst = self.document(.mit, certifications: SectionStyle(layout: .oneLine))
         let plain = try box("Microsoft", in: self.pdf(titleFirst))
         titleFirst.sections[1].entries[0].proofURL = "https://learn.microsoft.com/cert"
         let marked = try self.pdf(titleFirst)
-        // PDFKit reads the check's room as a space: "Azure AI Fundamentals , Microsoft".
-        #expect(flat(marked).contains("Azure AI Fundamentals , Microsoft"), "\(flat(marked))")
-        #expect(try box("Microsoft", in: marked).minX - plain.minX > titleFirst.format.fontSize * 0.9)
+        #expect(flat(marked).contains("Azure AI Fundamentals, Microsoft"), "\(flat(marked))")
+        #expect(abs(try box("Microsoft", in: marked).minX - plain.minX) < 0.5)
     }
 
     /// Employment type and work arrangement stay with the title when the order flips.

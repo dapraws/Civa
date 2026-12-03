@@ -419,7 +419,7 @@ enum ResumeRenderer {
                     continue
                 }
                 let entryStart = text.length
-                let titleRange = appendEntry(entry, in: section, to: text, style: style)
+                let (titleRange, markIndex) = appendEntry(entry, in: section, to: text, style: style)
                 var block = Block(text: text, rules: rules, startsWithHeading: index == 0, spacingBefore: spacing)
                 block.headingRange = headingRange
                 block.firstLine = style.lineRect(of: NSRange(location: entryStart, length: 1), in: text)
@@ -427,7 +427,7 @@ enum ResumeRenderer {
                 if let url = entry.proofLink(style.format) {
                     let line = style.lineRect(of: titleRange, in: text)
                     block.links = [(url, CGRect(x: 0, y: line.minY, width: style.width, height: line.height))]
-                    let end = style.glyphRect(of: NSRange(location: NSMaxRange(titleRange) - 1, length: 1), in: text)
+                    let end = style.glyphRect(of: NSRange(location: markIndex, length: 1), in: text)
                     block.mark = CGPoint(x: end.maxX + style.format.fontSize * 0.65, y: end.midY)
                 }
                 blocks.append(block)
@@ -448,10 +448,10 @@ enum ResumeRenderer {
     }
 
     /// The entry's lines, in its section's resolved style. Returns the range of the title text,
-    /// where the proof check goes.
+    /// which the proof link covers, and the character the proof check follows.
     private static func appendEntry(
         _ entry: ResumeEntry, in section: ResumeSection, to text: NSMutableAttributedString, style: Style
-    ) -> NSRange {
+    ) -> (title: NSRange, mark: Int) {
         let format = style.format
         let kind = section.kind
         var title = entry.title
@@ -567,11 +567,19 @@ enum ResumeRenderer {
         for bullet in entry.bullets where !bullet.isBlank {
             text.append(style.text("•\t\(bullet)", after: 1, indent: 12, alignment: style.bodyAlignment))
         }
-        // Room for the proof check after the title, without adding a character.
-        if entry.proofLink(format) != nil, titleRange.length > 0 {
-            text.addAttribute(.kern, value: format.fontSize * 1.1, range: NSRange(location: NSMaxRange(titleRange) - 1, length: 1))
+        // Room for the proof check without adding a character: after the title, or after what
+        // follows it on the same line (", Microsoft"), so text extraction reads no stray space.
+        var mark = NSMaxRange(titleRange) - 1
+        let breaks = CharacterSet(charactersIn: "\t\n\u{2028}")
+        let string = text.string as NSString
+        while mark + 1 < string.length,
+              let next = Unicode.Scalar(string.character(at: mark + 1)), !breaks.contains(next) {
+            mark += 1
         }
-        return titleRange
+        if entry.proofLink(format) != nil, titleRange.length > 0 {
+            text.addAttribute(.kern, value: format.fontSize * 1.1, range: NSRange(location: mark, length: 1))
+        }
+        return (titleRange, mark)
     }
 
     /// "Thesis: On-device speech recognition", with the label in bold.
