@@ -29,3 +29,25 @@ nonisolated final class Organization {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
+
+extension Organization {
+    /// Points `name` at `domain`, replacing an earlier pick for the same name.
+    @MainActor static func link(_ name: String, to domain: String, in context: ModelContext) {
+        let key = key(for: name)
+        if let existing = try? context.fetch(FetchDescriptor<Organization>(predicate: #Predicate { $0.key == key })).first {
+            existing.domain = domain
+        } else {
+            context.insert(Organization(name: name.trimmingCharacters(in: .whitespacesAndNewlines), domain: domain))
+        }
+    }
+
+    /// The bare host of a typed website ("https://www.Gojek.com/id" → "gojek.com"), or nil when it isn't one.
+    static func domain(fromWebsite text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.contains(" "),
+              let host = URL(string: trimmed.contains("://") ? trimmed : "https://\(trimmed)")?.host()?.lowercased(),
+              host.contains("."), !host.hasPrefix("."), !host.hasSuffix(".")
+        else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+}

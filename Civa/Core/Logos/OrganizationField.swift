@@ -19,6 +19,11 @@ struct OrganizationField: View {
     @AppStorage(Brandfetch.fetchesLogosKey) private var fetchesLogos = true
     /// Live results only; Brandfetch's terms don't allow keeping them.
     @State private var brands: [Brandfetch.Brand] = []
+    @State private var isChoosingLogo = false
+
+    private var canChooseLogo: Bool {
+        fetchesLogos && Brandfetch.clientID != nil && !name.isBlank
+    }
 
     var body: some View {
         LabeledContent(title) {
@@ -37,10 +42,25 @@ struct OrganizationField: View {
                             .textInputCompletion(brand.title)
                         }
                     }
-                OrganizationLogo(name: name, size: 22)
-                    .contextMenu {
-                        Button("Remove Logo", action: forget)
+                Button { isChoosingLogo = true } label: {
+                    OrganizationLogo(name: name, size: 22)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canChooseLogo)
+                .help("Choose Logo")
+                .accessibilityLabel("Choose Logo")
+                .contextMenu {
+                    Button("Remove Logo", action: forget)
+                }
+                .popover(isPresented: $isChoosingLogo, arrowEdge: .bottom) {
+                    ChooseLogoPopover(name: name) { domain in
+                        Organization.link(name, to: domain, in: context)
+                        isChoosingLogo = false
+                    } onRemove: {
+                        forget()
+                        isChoosingLogo = false
                     }
+                }
             }
         }
         .task(id: name) { await search() }
