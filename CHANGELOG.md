@@ -32,9 +32,14 @@ a new feature raises the middle number, a fix-only release raises the last one.
   you confirm. Resumes saved with bold, italic, or regular still open as they were.
 - **Justified text and sizes.** The ribbon sets Left or Justified text for the summary and
   bullets, and the size of your name (10 to 28 pt) and of section headings (10 to 16 pt).
+  Hovering Body, Name, or Headings highlights the text that size changes.
 - **Custom templates.** Save as Template in the Template menu keeps a resume's look. Start new
   resumes from it, make one the default for new resumes, and rename, update, or delete them in
   Manage Templates. Tailoring still keeps your Master Resume's look.
+- **Choose a logo.** Click the logo next to a company or school name to pick one yourself:
+  search for a brand or type its website. Useful when the name you use, like a branch's legal
+  name, doesn't match the brand. The choice applies wherever that name appears, and the name on
+  your resume stays as you typed it.
 
 ### Changed
 

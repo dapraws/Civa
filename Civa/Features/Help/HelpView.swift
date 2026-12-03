@@ -201,7 +201,7 @@ struct HelpTopic: Identifiable {
         ]),
         HelpTopic("privacy", String(localized: "Privacy"), "lock", [
             (String(localized: "Stays on This Mac"), String(localized: "Your data is stored only on this Mac. Civa has no account and no server.")),
-            (String(localized: "Logos"), String(localized: "When you type a company or school name, Civa looks up its logo online, sending only that name. Turn this off in Settings. Logos never appear on your resume.")),
+            (String(localized: "Logos"), String(localized: "When you type a company or school name, Civa looks up its logo online, sending only that name. If the name doesn't match a brand, click the logo to search for one or type its website. Turn this off in Settings. Logos never appear on your resume.")),
             (String(localized: "Updates"), String(localized: "Civa checks for a new version about once a day. Turn this off in Settings → Updates.")),
             (String(localized: "Apple Intelligence"), String(localized: "When you paste job text, Civa can use Apple Intelligence on this Mac to read it. It's off until you turn it on in Settings → General (“Use Apple Intelligence to read job postings”), and you can turn it off there again. Civa never uses Apple's cloud model.")),
             (String(localized: "Job Links"), String(localized: "When you paste a job link into an application, Civa opens that one page to read the job's details. Pasted text stays on this Mac, except a company name Civa fills in, which is used to look up its logo, as when you type it.")),
