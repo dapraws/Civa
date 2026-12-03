@@ -59,7 +59,7 @@ struct ElementLookChip: View {
                 row("Color", id: 2, selection: edit(\.color, resolved.color),
                     options: SectionStyle.TextColor.allCases.map { ($0, $0.title, $0 == .gray ? Color(white: 0.38) : Color.black) })
             }
-            Button("Use Template Look") { look = nil }
+            Button("Use Template") { look = nil }
                 .buttonStyle(.link)
                 .disabled(look == nil)
         }
@@ -73,7 +73,7 @@ struct ElementLookChip: View {
         GridRow {
             Text(label)
                 .foregroundStyle(Color.textSecondary)
-                .gridColumnAlignment(.trailing)
+                .gridColumnAlignment(.leading)
             HStack(spacing: 2) {
                 ForEach(options.indices, id: \.self) { index in
                     let (value, name, dot) = options[index]

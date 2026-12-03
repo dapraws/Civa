@@ -5,6 +5,7 @@
 //  Created by Muhammad Darrel Prawira on 06/11/26.
 //
 
+import AppKit
 import SwiftData
 import SwiftUI
 import TipKit
@@ -73,7 +74,7 @@ struct ResumeFormatBar: View {
                             Label {
                                 Text(accent.title)
                             } icon: {
-                                Image(systemName: "circle.fill").foregroundStyle(accent.color)
+                                Image(nsImage: Self.dot(NSColor(accent.color)))
                             }
                             .tag(accent)
                         }
@@ -555,5 +556,18 @@ private extension TextAlignmentChoice {
         case .left: String(localized: "Left")
         case .justified: String(localized: "Justified")
         }
+    }
+}
+
+extension ResumeFormatBar {
+    /// Menus redraw template icons in the system accent, so the color dot is a plain, non-template image.
+    static func dot(_ color: NSColor) -> NSImage {
+        let image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }
