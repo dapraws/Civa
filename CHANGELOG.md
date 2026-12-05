@@ -3,7 +3,7 @@
 Every Civa release, newest first. Versions follow [Semantic Versioning](https://semver.org):
 a new feature raises the middle number, a fix-only release raises the last one.
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-12-05
 
 ### Added
 
